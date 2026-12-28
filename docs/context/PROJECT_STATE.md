@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-28  
 **Workspace:** `E:\Khidmat`  
-**Current stage:** MVP implementation in progress (subagent-driven; Task 20 remaining — pilot acceptance, privacy audit, and release readiness)
+**Current stage:** MVP host-side implementation complete through Task 20; connected/on-device QA pending (no device/emulator). Final whole-branch review next.
 
 ## Status at a glance
 
@@ -12,7 +12,7 @@
 | Backup design | Approved: Google Drive auto-backup primary, manual encrypted fallback |
 | App PIN recovery | Approved: linked Google account or Android device credential |
 | Implementation plan | Approved (20 tasks) |
-| App code | In progress — Tasks 1–19 complete (scaffold through backup, PIN, and opt-in bill reminders); next is Task 20 pilot acceptance, privacy audit, and release readiness |
+| App code | Tasks 1–19 complete; Task 20 host-side deliverables complete (smoke test compiles, QA checklist, privacy audit, README, launcher icon, debug/release builds). Device/emulator verification still pending — release not device-verified. |
 | Git repository | Initialized on branch `ghar-karobar-mvp` |
 | Execution method | Subagent-driven development |
 
@@ -85,10 +85,12 @@
 - **2026-12-28:** Task 17 complete: Drive backup screen (disclosure-confirmed enable, backup-now, list/restore, unlink, delete-all), manual `.gkbackup` export/share and file restore, onboarding restore-only flow, and daily backup nudge card; fix round fixed enabled-list loading/VM retention, onboarding restore-complete recreate handoff, and disclosure gating.
 - **2026-12-28:** Task 18 complete: optional app PIN (PBKDF2, lockout, encrypted store), biometric unlock, lock gate and 60s background grace, PIN settings, and Google-account / device-credential recovery; review approved with 8 minor notes deferred and device UI smoke test still pending.
 - **2026-12-28:** Task 19 complete: opt-in local bill reminders (09:00 Asia/Karachi schedule, work before due/overdue, WorkManager one-time work), notification channel/worker, Android 13+ permission flow in More, trilingual notification copy, and reschedule triggers; review approved with 5 minor notes deferred, on-device notification flow still pending.
+- **2026-12-28:** Task 20 host-side complete: instrumented smoke test, androidTest orchestrator setup, QA checklist, privacy/permission audit (no forbidden permissions or analytics/ads/crash SDKs; only app-added INTERNET + POST_NOTIFICATIONS), adaptive launcher icon, README, 327 unit tests passing, debug + unsigned release builds passing. `connectedDebugAndroidTest` and on-device manual QA are pending because no device/emulator exists; Task 20 is not marked complete and release is not device-verified (Ruling R19).
 
 ## Next steps
 
-1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–19 are complete, start at Task 20 (pilot acceptance tests, privacy audit, and release readiness). Connected tests/device QA remain pending because no device or emulator is installed.
+1. Run the final whole-branch code review over the implementation and triage deferred minors.
+2. Run pilot acceptance on a real device/emulator: `.\gradlew.bat connectedDebugAndroidTest` and execute `docs/qa/2026-12-28-pilot-acceptance.md`. Task 20's device gate and release readiness remain open until this passes.
 2. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`.
 3. After all tasks, run the final whole-branch review and finish the branch.
 
