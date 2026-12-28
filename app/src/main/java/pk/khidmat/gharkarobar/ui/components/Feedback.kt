@@ -36,7 +36,7 @@ fun ConfirmDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.heightIn(min = 56.dp),
             ) { Text(confirmText) }
         },
         dismissButton = {

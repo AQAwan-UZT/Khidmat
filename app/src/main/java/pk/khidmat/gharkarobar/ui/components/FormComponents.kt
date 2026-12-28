@@ -69,9 +69,9 @@ fun SecondaryButton(
     }
 }
 
-private fun isValidAmountInput(input: String): Boolean {
+internal fun isValidAmountInput(input: String): Boolean {
     if (input.isEmpty()) return true
-    if (input.any { !it.isDigit() && it != '.' }) return false
+    if (input.any { it !in '0'..'9' && it != '.' }) return false
     val firstDot = input.indexOf('.')
     if (firstDot != input.lastIndexOf('.')) return false
     if (firstDot == -1) return true
