@@ -2,6 +2,8 @@ package pk.khidmat.gharkarobar.ui.more
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +54,7 @@ private val ICON_OPTIONS = listOf(
     IconOption("other", UiTextKey.CATEGORY_OTHER),
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoriesScreen(
     state: MoreUiState,
@@ -69,8 +72,8 @@ fun CategoriesScreen(
     var renameInput by remember { mutableStateOf("") }
     var archiveTarget by remember { mutableStateOf<CategoryEntity?>(null) }
 
-    LaunchedEffect(state.info) {
-        if (state.info == UiTextKey.SAVED) {
+    LaunchedEffect(state.successToken) {
+        if (state.successToken > 0L) {
             addTarget = null
             renameTarget = null
             archiveTarget = null
@@ -164,23 +167,12 @@ fun CategoriesScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(strings[UiTextKey.ICON], style = MaterialTheme.typography.labelMedium)
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ICON_OPTIONS.take(5).forEach { option ->
-                            FilterChip(
-                                selected = newIcon == option.iconKey,
-                                onClick = { newIcon = option.iconKey },
-                                label = { Text(strings[option.labelKey]) },
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ICON_OPTIONS.drop(5).forEach { option ->
+                        ICON_OPTIONS.forEach { option ->
                             FilterChip(
                                 selected = newIcon == option.iconKey,
                                 onClick = { newIcon = option.iconKey },

@@ -49,8 +49,8 @@ fun FamilyScreen(
     var editPhone by remember { mutableStateOf("") }
     var archiveTarget by remember { mutableStateOf<ContactEntity?>(null) }
 
-    LaunchedEffect(state.info) {
-        if (state.info == UiTextKey.SAVED) {
+    LaunchedEffect(state.successToken) {
+        if (state.successToken > 0L) {
             showAdd = false
             editTarget = null
             archiveTarget = null

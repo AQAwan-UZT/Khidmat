@@ -180,4 +180,46 @@ class MoreViewModelTest {
         assertFalse(vm.state.value.familyMembers.isEmpty())
         assertNull(vm.state.value.error)
     }
+
+    @Test fun `success token advances on every successful mutation while info stays SAVED`() = runTest(main.dispatcher) {
+        vm.start(); advanceUntilIdle()
+        var token = vm.state.value.successToken
+        fun assertNextSuccess() {
+            advanceUntilIdle()
+            assertEquals(UiTextKey.SAVED, vm.state.value.info)
+            assertEquals(token + 1L, vm.state.value.successToken)
+            token = vm.state.value.successToken
+        }
+
+        vm.addAccount(BookType.GHAR, "Cash", AccountKind.CASH, Money(0)); assertNextSuccess()
+        vm.addCategory(BookType.GHAR, CategoryKind.EXPENSE, "Pets", "other"); assertNextSuccess()
+        val custom = vm.state.value.gharExpenseCategories.single { it.name == "Pets" }
+        vm.renameCategory(custom.id, "Birds"); assertNextSuccess()
+        vm.addFamilyMember("Ammi"); assertNextSuccess()
+        val member = vm.state.value.familyMembers.single { it.name == "Ammi" }
+        vm.renameContact(member.id, "Ammi Jaan", "0300"); assertNextSuccess()
+        vm.archiveContact(member.id); assertNextSuccess()
+        vm.archiveCategory(custom.id); assertNextSuccess()
+        assertEquals(7L, token)
+    }
+
+    @Test fun `failed mutations do not advance success token`() = runTest(main.dispatcher) {
+        vm.start(); advanceUntilIdle()
+        val token = vm.state.value.successToken
+        vm.addAccount(BookType.GHAR, "  ", AccountKind.CASH, Money(0)); advanceUntilIdle()
+        vm.archiveCategory("sys-ghar-food"); advanceUntilIdle()
+        vm.addFamilyMember(" "); advanceUntilIdle()
+        assertEquals(token, vm.state.value.successToken)
+        assertNull(vm.state.value.info)
+    }
+
+    @Test fun `rapid repeated account save creates only one account`() = runTest(main.dispatcher) {
+        vm.start(); advanceUntilIdle()
+        val token = vm.state.value.successToken
+        vm.addAccount(BookType.GHAR, "Cash", AccountKind.CASH, Money(100))
+        vm.addAccount(BookType.GHAR, "Cash", AccountKind.CASH, Money(100))
+        advanceUntilIdle()
+        assertEquals(1, vm.state.value.gharAccounts.count { it.account.name == "Cash" })
+        assertEquals(token + 1L, vm.state.value.successToken)
+    }
 }

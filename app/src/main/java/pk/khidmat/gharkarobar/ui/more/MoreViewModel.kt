@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import pk.khidmat.gharkarobar.data.local.CategoryEntity
 import pk.khidmat.gharkarobar.data.local.ContactEntity
 import pk.khidmat.gharkarobar.data.prefs.SettingsRepository
@@ -39,6 +40,9 @@ data class MoreUiState(
     val familyMembers: List<ContactEntity> = emptyList(),
     val error: UiTextKey? = null,
     val info: UiTextKey? = null,
+    // Monotonic token incremented after every successful mutation so forms and
+    // dialogs can close on each success even while `info` remains SAVED.
+    val successToken: Long = 0L,
 )
 
 private enum class Reload { TAXONOMY, ACCOUNTS, ALL, NONE }
@@ -52,6 +56,7 @@ class MoreViewModel(
     private val _state = MutableStateFlow(MoreUiState())
     val state: StateFlow<MoreUiState> = _state.asStateFlow()
     private val ioDispatcher: CoroutineDispatcher = defaultIoDispatcher()
+    private val mutationInFlight = AtomicBoolean(false)
     private var started = false
 
     fun start() {
@@ -166,34 +171,42 @@ class MoreViewModel(
     }
 
     private fun mutate(reload: Reload, block: suspend () -> Any?) {
+        // Ignore a repeated tap while a write is still running (accounts cannot
+        // be deleted, so a duplicate create would be permanent).
+        if (!mutationInFlight.compareAndSet(false, true)) return
         viewModelScope.launch {
-            val result = runCatching {
-                withContext(ioDispatcher) {
-                    block()
-                    when (reload) {
-                        Reload.TAXONOMY -> Loaded(taxonomy = loadTaxonomy())
-                        Reload.ACCOUNTS -> Loaded(accounts = loadAccounts())
-                        Reload.ALL -> Loaded(taxonomy = loadTaxonomy(), accounts = loadAccounts())
-                        Reload.NONE -> Loaded()
+            try {
+                val result = runCatching {
+                    withContext(ioDispatcher) {
+                        block()
+                        when (reload) {
+                            Reload.TAXONOMY -> Loaded(taxonomy = loadTaxonomy())
+                            Reload.ACCOUNTS -> Loaded(accounts = loadAccounts())
+                            Reload.ALL -> Loaded(taxonomy = loadTaxonomy(), accounts = loadAccounts())
+                            Reload.NONE -> Loaded()
+                        }
                     }
                 }
-            }
-            result.onSuccess { loaded ->
-                _state.update {
-                    it.copy(
-                        gharExpenseCategories = loaded.taxonomy?.gharExpense ?: it.gharExpenseCategories,
-                        gharIncomeCategories = loaded.taxonomy?.gharIncome ?: it.gharIncomeCategories,
-                        karobarExpenseCategories = loaded.taxonomy?.karobarExpense ?: it.karobarExpenseCategories,
-                        familyMembers = loaded.taxonomy?.family ?: it.familyMembers,
-                        gharAccounts = loaded.accounts?.ghar ?: it.gharAccounts,
-                        karobarAccounts = loaded.accounts?.karobar ?: it.karobarAccounts,
-                        error = null,
-                        info = UiTextKey.SAVED,
-                    )
+                result.onSuccess { loaded ->
+                    _state.update {
+                        it.copy(
+                            gharExpenseCategories = loaded.taxonomy?.gharExpense ?: it.gharExpenseCategories,
+                            gharIncomeCategories = loaded.taxonomy?.gharIncome ?: it.gharIncomeCategories,
+                            karobarExpenseCategories = loaded.taxonomy?.karobarExpense ?: it.karobarExpenseCategories,
+                            familyMembers = loaded.taxonomy?.family ?: it.familyMembers,
+                            gharAccounts = loaded.accounts?.ghar ?: it.gharAccounts,
+                            karobarAccounts = loaded.accounts?.karobar ?: it.karobarAccounts,
+                            error = null,
+                            info = UiTextKey.SAVED,
+                            successToken = it.successToken + 1L,
+                        )
+                    }
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    _state.update { it.copy(error = mapError(error), info = null) }
                 }
-            }.onFailure { error ->
-                if (error is CancellationException) throw error
-                _state.update { it.copy(error = mapError(error), info = null) }
+            } finally {
+                mutationInFlight.set(false)
             }
         }
     }

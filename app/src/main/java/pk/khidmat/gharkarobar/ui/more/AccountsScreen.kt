@@ -61,8 +61,8 @@ fun AccountsScreen(
     LaunchedEffect(books) {
         if (formBook !in books) formBook = books.first()
     }
-    LaunchedEffect(state.info) {
-        if (state.info == UiTextKey.SAVED && showForm) {
+    LaunchedEffect(state.successToken) {
+        if (state.successToken > 0L && showForm) {
             showForm = false
             name = ""
             kind = AccountKind.CASH

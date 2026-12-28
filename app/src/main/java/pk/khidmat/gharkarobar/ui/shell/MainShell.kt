@@ -176,7 +176,7 @@ fun MainShell(config: ShellConfig) {
             karobarViewModel.consumeMessage()
         }
     }
-    LaunchedEffect(moreState.error, moreState.info) {
+    LaunchedEffect(moreState.error, moreState.info, moreState.successToken) {
         val messageKey = moreState.error ?: moreState.info
         if (messageKey != null) {
             snackbarHostState.showSnackbar(
