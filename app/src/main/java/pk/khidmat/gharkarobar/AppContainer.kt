@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import pk.khidmat.gharkarobar.data.backup.BackupRepository
 import pk.khidmat.gharkarobar.data.local.AppDatabase
 import pk.khidmat.gharkarobar.data.local.DatabaseFactory
 import pk.khidmat.gharkarobar.data.prefs.SettingsRepository
@@ -33,6 +34,7 @@ class AppContainer(context: Context) {
     val karobar: KarobarRepository
     val taxonomy: TaxonomyRepository
     val reports: ReportRepository
+    val backup: BackupRepository
 
     init {
         val passphrase = secretStore.databasePassphrase()
@@ -48,6 +50,12 @@ class AppContainer(context: Context) {
         karobar = KarobarRepository(db, ledger)
         taxonomy = TaxonomyRepository(db)
         reports = ReportRepository(db, karobar)
+        backup = BackupRepository(
+            db = db,
+            settings = settings,
+            secretStore = secretStore,
+            filesDir = appContext.filesDir,
+        )
 
         ensureDefaultsAsync()
     }
