@@ -50,6 +50,7 @@ internal object ShellRoutes {
 
     const val PRIVACY = "more/privacy"
     const val BACKUP = "more/backup"
+    const val APP_PIN = "more/app_pin"
 
     fun add(book: BookType, action: String): String = "${book.name.lowercase()}/add/$action"
 }
@@ -99,6 +100,7 @@ internal val shellDestinations: List<Pair<String, UiTextKey>> = listOf(
 
     ShellRoutes.PRIVACY to UiTextKey.PRIVACY_ABOUT,
     ShellRoutes.BACKUP to UiTextKey.BACKUP,
+    ShellRoutes.APP_PIN to UiTextKey.APP_PIN,
 
     addRoute(BookType.GHAR, "expense") to UiTextKey.KHARCHA,
     addRoute(BookType.GHAR, "income") to UiTextKey.AAMDANI,

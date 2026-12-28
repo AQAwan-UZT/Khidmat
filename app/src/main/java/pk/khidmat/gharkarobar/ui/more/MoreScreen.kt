@@ -46,6 +46,9 @@ fun MoreScreen(
     onSetLanguage: (AppLanguage) -> Unit,
     onSetMode: (UserMode) -> Unit,
     onBack: () -> Unit,
+    onOpenAppPin: () -> Unit = {},
+    onLockNow: () -> Unit = {},
+    pinEnabled: Boolean = false,
 ) {
     val strings = LocalStrings.current
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -112,8 +115,12 @@ fun MoreScreen(
                 MoreRow(label = strings[UiTextKey.PRIVACY_ABOUT], onClick = onOpenPrivacy)
                 HorizontalDivider()
                 MoreRow(label = strings[UiTextKey.BACKUP], onClick = onOpenBackup)
-
-                // Task 18: insert the App PIN row here.
+                HorizontalDivider()
+                MoreRow(label = strings[UiTextKey.APP_PIN], onClick = onOpenAppPin)
+                if (pinEnabled) {
+                    HorizontalDivider()
+                    MoreRow(label = strings[UiTextKey.LOCK_NOW], onClick = onLockNow)
+                }
             }
             Spacer(Modifier.height(12.dp))
         }

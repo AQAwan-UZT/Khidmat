@@ -27,8 +27,14 @@ import pk.khidmat.gharkarobar.data.repository.KarobarRepository
 import pk.khidmat.gharkarobar.data.repository.LedgerRepository
 import pk.khidmat.gharkarobar.data.repository.ReportRepository
 import pk.khidmat.gharkarobar.data.repository.TaxonomyRepository
+import pk.khidmat.gharkarobar.data.security.DeviceLockChecker
+import pk.khidmat.gharkarobar.data.security.EncryptedPinStore
 import pk.khidmat.gharkarobar.data.security.KeystoreSecretStore
+import pk.khidmat.gharkarobar.data.security.PinManager
+import pk.khidmat.gharkarobar.data.security.PinRecoveryManager
+import pk.khidmat.gharkarobar.data.security.PinStore
 import pk.khidmat.gharkarobar.data.security.SecretStore
+import pk.khidmat.gharkarobar.ui.lock.AndroidDeviceLockChecker
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -37,6 +43,14 @@ class AppContainer(context: Context) {
 
     val settings: SettingsRepository = SettingsRepository.create(appContext)
     val secretStore: SecretStore = KeystoreSecretStore(appContext)
+    val pinStore: PinStore = EncryptedPinStore.create(appContext, secretStore)
+    val pinManager: PinManager = PinManager(pinStore)
+    val deviceLockChecker: DeviceLockChecker = AndroidDeviceLockChecker(appContext)
+    val pinRecoveryManager: PinRecoveryManager = PinRecoveryManager(
+        pinManager = pinManager,
+        settings = settings,
+        deviceLock = deviceLockChecker,
+    )
     val db: AppDatabase
 
     val ledger: LedgerRepository

@@ -69,6 +69,8 @@ import pk.khidmat.gharkarobar.ui.backup.BackupNudgeViewModel
 import pk.khidmat.gharkarobar.ui.backup.BackupScreen
 import pk.khidmat.gharkarobar.ui.backup.rememberBackupViewModel
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
+import pk.khidmat.gharkarobar.ui.lock.PinSettingsScreen
+import pk.khidmat.gharkarobar.ui.lock.rememberPinSettingsViewModel
 import pk.khidmat.gharkarobar.ui.more.AccountsScreen
 import pk.khidmat.gharkarobar.ui.more.CategoriesScreen
 import pk.khidmat.gharkarobar.ui.more.FamilyScreen
@@ -117,7 +119,13 @@ private fun karobarTabs(): List<NavItem> = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainShell(config: ShellConfig, onDataReplaced: () -> Unit = {}) {
+fun MainShell(
+    config: ShellConfig,
+    onDataReplaced: () -> Unit = {},
+    pinEnabled: Boolean = false,
+    onLockNow: () -> Unit = {},
+    onPinChanged: () -> Unit = {},
+) {
     val strings = LocalStrings.current
     val container = LocalAppContainer.current
     val gharViewModel = remember {
@@ -264,6 +272,7 @@ fun MainShell(config: ShellConfig, onDataReplaced: () -> Unit = {}) {
         val routeAllowed = currentRoute == null ||
             currentRoute == ShellRoutes.PRIVACY ||
             currentRoute == ShellRoutes.BACKUP ||
+            currentRoute == ShellRoutes.APP_PIN ||
             config.books.any { currentRoute.startsWith("${it.name.lowercase()}/") }
         if (targetBook != selectedBook || !routeAllowed) {
             selectedBookName = targetBook.name
@@ -388,6 +397,7 @@ fun MainShell(config: ShellConfig, onDataReplaced: () -> Unit = {}) {
                     ShellRoutes.GHAR_FAMILY,
                     ShellRoutes.PRIVACY,
                     ShellRoutes.BACKUP,
+                    ShellRoutes.APP_PIN,
                     gharExpenseRoute,
                     gharIncomeRoute,
                     gharBillRoute,
@@ -407,6 +417,7 @@ fun MainShell(config: ShellConfig, onDataReplaced: () -> Unit = {}) {
                     ShellRoutes.KAROBAR_ACCOUNTS,
                     ShellRoutes.KAROBAR_CATEGORIES,
                     ShellRoutes.BACKUP,
+                    ShellRoutes.APP_PIN,
                     karobarCashSaleRoute,
                     karobarCreditSaleRoute,
                     karobarPaymentRoute,
@@ -576,6 +587,11 @@ fun MainShell(config: ShellConfig, onDataReplaced: () -> Unit = {}) {
                             onSetLanguage = moreViewModel::setLanguage,
                             onSetMode = moreViewModel::setMode,
                             onBack = { navController.popBackStack() },
+                            onOpenAppPin = {
+                                navController.navigate(ShellRoutes.APP_PIN) { launchSingleTop = true }
+                            },
+                            onLockNow = onLockNow,
+                            pinEnabled = pinEnabled,
                         )
                     }
                     composable(ShellRoutes.GHAR_ACCOUNTS) {
@@ -752,6 +768,11 @@ fun MainShell(config: ShellConfig, onDataReplaced: () -> Unit = {}) {
                             onSetLanguage = moreViewModel::setLanguage,
                             onSetMode = moreViewModel::setMode,
                             onBack = { navController.popBackStack() },
+                            onOpenAppPin = {
+                                navController.navigate(ShellRoutes.APP_PIN) { launchSingleTop = true }
+                            },
+                            onLockNow = onLockNow,
+                            pinEnabled = pinEnabled,
                         )
                     }
                     composable(ShellRoutes.KAROBAR_ACCOUNTS) {
@@ -779,6 +800,13 @@ fun MainShell(config: ShellConfig, onDataReplaced: () -> Unit = {}) {
                             auth = container.googleDriveAuth,
                             onBack = { navController.popBackStack() },
                             onDataReplaced = onDataReplaced,
+                        )
+                    }
+                    composable(ShellRoutes.APP_PIN) {
+                        PinSettingsScreen(
+                            viewModel = rememberPinSettingsViewModel(),
+                            onBack = { navController.popBackStack() },
+                            onPinStateChanged = onPinChanged,
                         )
                     }
                 }
