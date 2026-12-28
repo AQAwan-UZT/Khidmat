@@ -1,0 +1,101 @@
+# Project State — Ghar aur Karobar
+
+**Last updated:** 2026-12-28  
+**Workspace:** `E:\Khidmat`  
+**Current stage:** Implementation plan drafted; awaiting review and execution-method choice
+
+## Status at a glance
+
+| Item | State |
+|---|---|
+| Product design | Approved |
+| Backup design | Approved: Google Drive auto-backup primary, manual encrypted fallback |
+| App PIN recovery | Approved: linked Google account or Android device credential |
+| Implementation plan | Draft complete (20 tasks), self-reviewed; awaiting user review |
+| App code | Not started |
+| Git repository | Not initialized yet |
+| Execution method | Not chosen yet |
+
+## What we are building
+
+**Ghar aur Karobar** — one free, Urdu-first Android app for Pakistani households that also run a small home business.
+
+- **Ghar:** household cash budgeting, spending envelopes, bills, savings goals.
+- **Karobar:** customer udhaar/khata, cash and credit sales, payments, business expenses, simple cash summary.
+- **Shared core:** local accounts, transactions, contacts, categories, reports, reminders, optional PIN, backup.
+- One shared engine, two separate books. Money moves between them only through linked cross-book transfers.
+
+## Key decisions already locked
+
+1. **One app, two modes**, not a single mixed feature list. Target the home-business household.
+2. **Ghar math:**
+   - `Kharch ke liye bacha = Ghar cash − reserved bills − savings goals`
+   - Spending envelopes are funded pots inside spendable cash, with optional weekly targets. They are not hard caps and do not auto-reset.
+   - Bills and savings are reserved outside spendable cash.
+   - Recurring bills are one-time or monthly; marking paid advances the next due date one month.
+3. **Each book owns its accounts.** Cross-book transfers move money between accounts in the two books, create two linked rows, and are excluded from income/expense reports.
+4. **Karobar ledger:**
+   - Opening udhaar is not a sale.
+   - Credit sale counts once in sales and increases customer balance.
+   - Payment received is cash in, not a sale.
+   - Overpayment becomes an advance.
+   - No profit number in v1.
+5. **Backup:**
+   - Primary: Google Drive auto-backup in the app's private Drive app-data folder. No separate backup password. Daily on Wi-Fi + charging; latest 3 kept.
+   - Fallback: manual password-protected `.gkbackup` file, AES-256-GCM.
+   - Drive backup is protected by the Google account, not app-level end-to-end encryption; disclose this.
+6. **App PIN:** optional privacy lock, not the database key. Forgot PIN → linked Google account verification or phone screen lock. Manual backup password is separate and unrecoverable if forgotten.
+7. **Privacy/trust:** no ads, no analytics/ad/crash SDK, no bank linking, no OTP, no SMS/contacts/location permissions, no app account required. No network until Google Drive backup is enabled.
+8. **Business model:** free core for v1; no monetization requirement yet. Future paid extras may only be non-essential business conveniences.
+
+## Artifacts
+
+| Artifact | Path |
+|---|---|
+| Product design | `docs/superpowers/specs/2026-12-28-ghar-karobar-app-design.md` |
+| Implementation plan | `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` (drafted, 20 tasks) |
+| Decisions log | `docs/context/DECISIONS.md` |
+| Glossary | `docs/context/GLOSSARY.md` |
+| Agent guide | `AGENTS.md` |
+| Finance app scan | `%TEMP%\pk-finance-apps.xml` (previous research; not in repo) |
+
+## Progress log
+
+- **2026-12-28:** Scanned Pakistan finance apps; confirmed small-shop khata is crowded while household finance is thin for low-literacy, cash-first users.
+- **2026-12-28:** Chose Approach A: one app, two modes (Ghar + Karobar), targeted at home-business households.
+- **2026-12-28:** Wrote product design. Builder review raised five gaps; resolved them in the design: Ghar arithmetic, account ownership, Karobar ledger rules, telemetry, recurring bills.
+- **2026-12-28:** User approved v1 design.
+- **2026-12-28:** Reworked backup to Google Drive auto-backup as primary, manual encrypted fallback; added optional PIN and forgot-PIN recovery. User approved both.
+- **2026-12-28:** Re-presented the complete design with all changes; user approved.
+- **2026-12-28:** Loaded writing-plans skill; started the MVP implementation plan.
+- **2026-12-28:** Created memory files (`AGENTS.md`, `PROJECT_STATE.md`, `DECISIONS.md`, `GLOSSARY.md`).
+- **2026-12-28:** Finished the MVP plan: Tasks 1–20 cover scaffold, schema, money rules, ledger/Ghar/Karobar repositories, localization/components, settings/security, reports, shell, all screens, cross-book transfer UI, More screens, manual and Drive backup, PIN recovery, bill reminders, and pilot acceptance.
+- **2026-12-28:** Self-reviewed the plan against the spec and added missing items: first-backup and stale/failed backup cards, “delete Drive backups”, quick-add Undo, optional post-income allocation prompt, account management, business-expense edit/delete, and receipt photos for business expenses.
+
+## Next steps
+
+1. User reviews `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md`, starting with **Review Focus** (cross-book edits/deletes, backup integrity, forgot PIN, recurring bill edges, day/week boundaries).
+2. User chooses the execution method:
+   - **Subagent-driven** (recommended for thoroughness), or
+   - **Native** (faster, single session).
+3. After approval and method choice, load the matching execution skill (`subagent-driven-development` or `executing-plans`) and implement task by task.
+4. Initialize the git repo and Android project in Task 1 of the plan.
+5. Do not write app code before the plan is approved and the execution method is chosen.
+
+## Risks to keep visible
+
+- Two modes can still feel cluttered; keep mode separation and plain-language cross-book labels.
+- Users may not turn on Google Drive backup; keep the prompt simple and never silent.
+- Google Drive backup is not app-level end-to-end encrypted; disclose clearly.
+- Forgot PIN recovery must not create a bypass; use only linked Google account or device credential.
+- Manual backup password cannot be recovered.
+- Recurring bills and week boundaries must be tested around month-end, leap years, and `Asia/Karachi`.
+- Data loss on reinstall if the user declined backup or lost Google account access.
+
+## Session notes for the next agent
+
+- The user wants **small chunks**, not huge single responses.
+- Do not re-ask design questions that are already settled; read `DECISIONS.md` first.
+- The user uses simple English; keep explanations plain.
+- The plan is written and self-reviewed, but **not yet approved by the user**; no app code has been started.
+- The next action is user review and execution-method choice; do not start coding before both.
