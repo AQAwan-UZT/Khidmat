@@ -251,7 +251,7 @@ class GharCalculatorTest {
     @Test fun `monthly due date clamps to the last day`() {
         assertEquals(LocalDate.of(2026, 2, 28), GharCalculator.nextMonthlyDueDate(LocalDate.of(2026, 1, 31)))
         assertEquals(LocalDate.of(2028, 2, 29), GharCalculator.nextMonthlyDueDate(LocalDate.of(2028, 1, 31)))
-        assertEquals(LocalDate.of(2026, 12, 31), GharCalculator.nextMonthlyDueDate(LocalDate.of(2026, 11, 30)))
+        assertEquals(LocalDate.of(2026, 12, 30), GharCalculator.nextMonthlyDueDate(LocalDate.of(2026, 11, 30)))
     }
 }
 
