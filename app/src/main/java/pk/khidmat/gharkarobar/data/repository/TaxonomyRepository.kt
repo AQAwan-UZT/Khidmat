@@ -154,10 +154,10 @@ class TaxonomyRepository(
         cat("sys-ghar-other", BookType.GHAR, CategoryKind.EXPENSE, "category.other", "other"),
         cat("sys-ghar-income", BookType.GHAR, CategoryKind.INCOME, "category.income", "income"),
         cat("sys-ghar-other-income", BookType.GHAR, CategoryKind.INCOME, "category.other_income", "other_income"),
-        cat("sys-karobar-stock", BookType.KAROBAR, CategoryKind.EXPENSE, "category.stock", "stock"),
-        cat("sys-karobar-transport", BookType.KAROBAR, CategoryKind.EXPENSE, "category.transport", "transport"),
-        cat("sys-karobar-shop", BookType.KAROBAR, CategoryKind.EXPENSE, "category.shop", "shop"),
-        cat("sys-karobar-other", BookType.KAROBAR, CategoryKind.EXPENSE, "category.other", "other"),
+        cat("sys-karobar-stock", BookType.KAROBAR, CategoryKind.BUSINESS_EXPENSE, "category.stock", "stock"),
+        cat("sys-karobar-transport", BookType.KAROBAR, CategoryKind.BUSINESS_EXPENSE, "category.transport", "transport"),
+        cat("sys-karobar-shop", BookType.KAROBAR, CategoryKind.BUSINESS_EXPENSE, "category.shop", "shop"),
+        cat("sys-karobar-other", BookType.KAROBAR, CategoryKind.BUSINESS_EXPENSE, "category.other", "other"),
     )
 
     private fun cat(id: String, book: BookType, kind: CategoryKind, nameKey: String, iconKey: String): CategoryEntity =

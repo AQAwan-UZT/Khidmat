@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,15 +57,13 @@ class MainActivity : ComponentActivity() {
             val language = current?.language ?: pk.khidmat.gharkarobar.domain.model.AppLanguage.ENGLISH
 
             CompositionLocalProvider(LocalAppContainer provides container) {
-                key(language) {
-                    KhidmatTheme(language = language) {
-                        when {
-                            current == null -> LoadingScreen()
-                            !current.onboardingComplete -> OnboardingScreen()
-                            else -> MainShell(
-                                config = shellConfig(current.mode ?: UserMode.GHAR),
-                            )
-                        }
+                KhidmatTheme(language = language) {
+                    when {
+                        current == null -> LoadingScreen()
+                        !current.onboardingComplete -> OnboardingScreen()
+                        else -> MainShell(
+                            config = shellConfig(current.mode ?: UserMode.GHAR),
+                        )
                     }
                 }
             }

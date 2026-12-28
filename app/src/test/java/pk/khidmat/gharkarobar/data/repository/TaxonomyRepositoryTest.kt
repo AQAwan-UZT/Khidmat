@@ -66,7 +66,7 @@ class TaxonomyRepositoryTest {
         assertTrue(gharIncome.contains("sys-ghar-income"))
         assertTrue(gharIncome.contains("sys-ghar-other-income"))
         assertEquals("category.other_income", repo.categories(BookType.GHAR, CategoryKind.INCOME).single { it.id == "sys-ghar-other-income" }.nameKey)
-        val karobarExpenseIds = repo.categories(BookType.KAROBAR, CategoryKind.EXPENSE).map { it.id }.toSet()
+        val karobarExpenseIds = repo.categories(BookType.KAROBAR, CategoryKind.BUSINESS_EXPENSE).map { it.id }.toSet()
         assertEquals(
             setOf("sys-karobar-stock", "sys-karobar-transport", "sys-karobar-shop", "sys-karobar-other"),
             karobarExpenseIds,

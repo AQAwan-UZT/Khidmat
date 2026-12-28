@@ -4,14 +4,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import pk.khidmat.gharkarobar.domain.model.AppLanguage
 import pk.khidmat.gharkarobar.domain.model.BookType
 import pk.khidmat.gharkarobar.ui.i18n.UiStrings
 
-val LocalStrings = staticCompositionLocalOf<UiStrings> {
+val LocalStrings = compositionLocalOf<UiStrings> {
     error("UiStrings not provided")
 }
 

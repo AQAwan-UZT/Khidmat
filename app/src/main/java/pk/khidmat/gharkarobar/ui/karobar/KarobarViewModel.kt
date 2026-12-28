@@ -267,7 +267,7 @@ class KarobarViewModel(
         val summary = karobar.summary(clock.millis())
         val customers = karobar.customers()
         val accounts = ledger.accountBalances(BookType.KAROBAR)
-        val expenseCategories = taxonomy.categories(BookType.KAROBAR, CategoryKind.EXPENSE)
+        val expenseCategories = taxonomy.categories(BookType.KAROBAR, CategoryKind.BUSINESS_EXPENSE)
         val transactions = ledger.transactions(BookType.KAROBAR, search = search)
         val selected = selectedId?.let { id -> customers.firstOrNull { it.customer.id == id } }
         val selectedLedger = if (selected != null) karobar.customerLedger(selected.customer.id) else emptyList()

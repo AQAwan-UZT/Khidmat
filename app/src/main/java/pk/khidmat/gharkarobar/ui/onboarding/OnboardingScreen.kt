@@ -20,13 +20,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import pk.khidmat.gharkarobar.LocalAppContainer
 import pk.khidmat.gharkarobar.domain.model.AppLanguage
@@ -34,8 +31,8 @@ import pk.khidmat.gharkarobar.domain.model.UserMode
 import pk.khidmat.gharkarobar.domain.usecase.CompleteOnboarding
 import pk.khidmat.gharkarobar.ui.components.AmountField
 import pk.khidmat.gharkarobar.ui.components.PrimaryButton
-import pk.khidmat.gharkarobar.ui.i18n.UiStrings
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
+import pk.khidmat.gharkarobar.ui.theme.KhidmatTheme
 import pk.khidmat.gharkarobar.ui.theme.LocalStrings
 
 @Composable
@@ -45,9 +42,7 @@ fun OnboardingScreen() {
     val state by viewModel.state.collectAsState()
 
     // Preview selected language during onboarding (Task 7 follow-up / ruling).
-    val previewStrings = remember(state.language) { UiStrings(state.language) }
-    val direction = if (state.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-    CompositionLocalProvider(LocalStrings provides previewStrings, LocalLayoutDirection provides direction) {
+    KhidmatTheme(language = state.language) {
         OnboardingContent(
             state = state,
             onSelectLanguage = viewModel::selectLanguage,

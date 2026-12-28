@@ -65,6 +65,12 @@ import pk.khidmat.gharkarobar.ui.ghar.GharSavingsScreen
 import pk.khidmat.gharkarobar.ui.ghar.GharViewModel
 import pk.khidmat.gharkarobar.ui.ghar.IncomeAllocationSheet
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
+import pk.khidmat.gharkarobar.ui.more.AccountsScreen
+import pk.khidmat.gharkarobar.ui.more.CategoriesScreen
+import pk.khidmat.gharkarobar.ui.more.FamilyScreen
+import pk.khidmat.gharkarobar.ui.more.MoreScreen
+import pk.khidmat.gharkarobar.ui.more.MoreViewModel
+import pk.khidmat.gharkarobar.ui.more.PrivacyScreen
 import pk.khidmat.gharkarobar.ui.karobar.KarobarCashSaleFormScreen
 import pk.khidmat.gharkarobar.ui.karobar.KarobarCreditSaleFormScreen
 import pk.khidmat.gharkarobar.ui.karobar.KarobarCustomerFormScreen
@@ -122,9 +128,14 @@ fun MainShell(config: ShellConfig) {
     val transferState by transferViewModel.state.collectAsState()
     val reportsViewModel = remember { ReportsViewModel(container.reports) }
     val reportsState by reportsViewModel.state.collectAsState()
+    val moreViewModel = remember {
+        MoreViewModel(container.settings, container.taxonomy, container.ledger)
+    }
+    val moreState by moreViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(gharViewModel) { gharViewModel.start() }
     LaunchedEffect(karobarViewModel) { karobarViewModel.start() }
+    LaunchedEffect(moreViewModel) { moreViewModel.start() }
     var pendingTransferConfirmation by remember { mutableStateOf<UiTextKey?>(null) }
     LaunchedEffect(pendingTransferConfirmation) {
         val messageKey = pendingTransferConfirmation ?: return@LaunchedEffect
@@ -163,6 +174,16 @@ fun MainShell(config: ShellConfig) {
                 duration = SnackbarDuration.Short,
             )
             karobarViewModel.consumeMessage()
+        }
+    }
+    LaunchedEffect(moreState.error, moreState.info) {
+        val messageKey = moreState.error ?: moreState.info
+        if (messageKey != null) {
+            snackbarHostState.showSnackbar(
+                message = strings[messageKey],
+                duration = SnackbarDuration.Short,
+            )
+            moreViewModel.consumeMessage()
         }
     }
     val navController = rememberNavController()
@@ -208,6 +229,22 @@ fun MainShell(config: ShellConfig) {
         currentRoute?.startsWith("karobar/") == true -> BookType.KAROBAR
         currentRoute?.startsWith("ghar/") == true -> BookType.GHAR
         else -> selectedBook
+    }
+
+    // Mode changes never delete data; only move off a book that the new mode hides.
+    LaunchedEffect(config) {
+        val targetBook = if (selectedBook in config.books) selectedBook else config.startBook
+        val routeAllowed = currentRoute == null ||
+            currentRoute == ShellRoutes.PRIVACY ||
+            config.books.any { currentRoute.startsWith("${it.name.lowercase()}/") }
+        if (targetBook != selectedBook || !routeAllowed) {
+            selectedBookName = targetBook.name
+            val home = if (targetBook == BookType.GHAR) gharHomeRoute() else karobarHomeRoute()
+            navController.navigate(home) {
+                popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
     }
 
     LaunchedEffect(currentRoute, selectedBookName) {
@@ -316,7 +353,12 @@ fun MainShell(config: ShellConfig) {
                     ShellRoutes.GHAR_HOME,
                     ShellRoutes.GHAR_HISAAB,
                     ShellRoutes.GHAR_BACHAT,
+                    ShellRoutes.GHAR_MORE,
                     ShellRoutes.GHAR_REPORTS,
+                    ShellRoutes.GHAR_ACCOUNTS,
+                    ShellRoutes.GHAR_CATEGORIES,
+                    ShellRoutes.GHAR_FAMILY,
+                    ShellRoutes.PRIVACY,
                     gharExpenseRoute,
                     gharIncomeRoute,
                     gharBillRoute,
@@ -331,7 +373,10 @@ fun MainShell(config: ShellConfig) {
                     ShellRoutes.KAROBAR_HOME,
                     ShellRoutes.KAROBAR_CUSTOMERS,
                     ShellRoutes.KAROBAR_HISAAB,
+                    ShellRoutes.KAROBAR_MORE,
                     ShellRoutes.KAROBAR_REPORTS,
+                    ShellRoutes.KAROBAR_ACCOUNTS,
+                    ShellRoutes.KAROBAR_CATEGORIES,
                     karobarCashSaleRoute,
                     karobarCreditSaleRoute,
                     karobarPaymentRoute,
@@ -475,6 +520,55 @@ fun MainShell(config: ShellConfig) {
                             onDone = { navController.popBackStack() },
                         )
                     }
+                    composable(ShellRoutes.GHAR_MORE) {
+                        MoreScreen(
+                            state = moreState,
+                            availableBooks = listOf(BookType.GHAR),
+                            onOpenAccounts = {
+                                navController.navigate(ShellRoutes.GHAR_ACCOUNTS) { launchSingleTop = true }
+                            },
+                            onOpenCategories = {
+                                navController.navigate(ShellRoutes.GHAR_CATEGORIES) { launchSingleTop = true }
+                            },
+                            onOpenFamily = {
+                                navController.navigate(ShellRoutes.GHAR_FAMILY) { launchSingleTop = true }
+                            },
+                            onOpenReports = {
+                                navController.navigate(ShellRoutes.GHAR_REPORTS) { launchSingleTop = true }
+                            },
+                            onOpenPrivacy = {
+                                navController.navigate(ShellRoutes.PRIVACY) { launchSingleTop = true }
+                            },
+                            onSetLanguage = moreViewModel::setLanguage,
+                            onSetMode = moreViewModel::setMode,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(ShellRoutes.GHAR_ACCOUNTS) {
+                        AccountsScreen(
+                            state = moreState,
+                            onAddAccount = moreViewModel::addAccount,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(ShellRoutes.GHAR_CATEGORIES) {
+                        CategoriesScreen(
+                            state = moreState,
+                            onAddCategory = moreViewModel::addCategory,
+                            onRenameCategory = moreViewModel::renameCategory,
+                            onArchiveCategory = moreViewModel::archiveCategory,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(ShellRoutes.GHAR_FAMILY) {
+                        FamilyScreen(
+                            state = moreState,
+                            onAddFamilyMember = moreViewModel::addFamilyMember,
+                            onRenameContact = moreViewModel::renameContact,
+                            onArchiveContact = moreViewModel::archiveContact,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                     composable(ShellRoutes.KAROBAR_HOME) {
                         KarobarHomeScreen(
                             state = karobarState,
@@ -599,6 +693,47 @@ fun MainShell(config: ShellConfig) {
                             },
                             onDone = { navController.popBackStack() },
                         )
+                    }
+                    composable(ShellRoutes.KAROBAR_MORE) {
+                        MoreScreen(
+                            state = moreState,
+                            availableBooks = listOf(BookType.KAROBAR),
+                            onOpenAccounts = {
+                                navController.navigate(ShellRoutes.KAROBAR_ACCOUNTS) { launchSingleTop = true }
+                            },
+                            onOpenCategories = {
+                                navController.navigate(ShellRoutes.KAROBAR_CATEGORIES) { launchSingleTop = true }
+                            },
+                            onOpenFamily = {},
+                            onOpenReports = {
+                                navController.navigate(ShellRoutes.KAROBAR_REPORTS) { launchSingleTop = true }
+                            },
+                            onOpenPrivacy = {
+                                navController.navigate(ShellRoutes.PRIVACY) { launchSingleTop = true }
+                            },
+                            onSetLanguage = moreViewModel::setLanguage,
+                            onSetMode = moreViewModel::setMode,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(ShellRoutes.KAROBAR_ACCOUNTS) {
+                        AccountsScreen(
+                            state = moreState,
+                            onAddAccount = moreViewModel::addAccount,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(ShellRoutes.KAROBAR_CATEGORIES) {
+                        CategoriesScreen(
+                            state = moreState,
+                            onAddCategory = moreViewModel::addCategory,
+                            onRenameCategory = moreViewModel::renameCategory,
+                            onArchiveCategory = moreViewModel::archiveCategory,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(ShellRoutes.PRIVACY) {
+                        PrivacyScreen(onBack = { navController.popBackStack() })
                     }
                 }
             }
