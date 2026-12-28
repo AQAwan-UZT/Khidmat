@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-28  
 **Workspace:** `E:\Khidmat`  
-**Current stage:** MVP implementation in progress (subagent-driven; Tasks 1–17 complete, Tasks 18–20 remaining)
+**Current stage:** MVP implementation in progress (subagent-driven; Tasks 1–18 complete, Tasks 19–20 remaining)
 
 ## Status at a glance
 
@@ -12,7 +12,7 @@
 | Backup design | Approved: Google Drive auto-backup primary, manual encrypted fallback |
 | App PIN recovery | Approved: linked Google account or Android device credential |
 | Implementation plan | Approved (20 tasks) |
-| App code | In progress — Tasks 1–17 complete (scaffold through backup/restore UI and nudge); next is Task 18 optional PIN and recovery |
+| App code | In progress — Tasks 1–18 complete (scaffold through optional PIN, biometric unlock, and recovery); next is Task 19 bill reminders |
 | Git repository | Initialized on branch `ghar-karobar-mvp` |
 | Execution method | Subagent-driven development |
 
@@ -83,10 +83,11 @@
 - **2026-12-28:** Task 15 complete: validated backup archive codec (manifest/data SHA-256, deterministic ZIP order, limits/traversal rejection), manual `.gkbackup` AES-256-GCM/PBKDF2 cipher, and atomic restore with encrypted pre-restore safety snapshot and staged receipt photos.
 - **2026-12-28:** Task 16 complete: Google Drive backup core (app-data-folder-only API store, scoped Play Services auth, link/backup/prune/restore/deleteAll repository, auto-backup coordinator, WorkManager daily Wi-Fi+charging scheduler), only `INTERNET` permission added; review approved with 6 minor notes deferred.
 - **2026-12-28:** Task 17 complete: Drive backup screen (disclosure-confirmed enable, backup-now, list/restore, unlink, delete-all), manual `.gkbackup` export/share and file restore, onboarding restore-only flow, and daily backup nudge card; fix round fixed enabled-list loading/VM retention, onboarding restore-complete recreate handoff, and disclosure gating.
+- **2026-12-28:** Task 18 complete: optional app PIN (PBKDF2, lockout, encrypted store), biometric unlock, lock gate and 60s background grace, PIN settings, and Google-account / device-credential recovery; review approved with 8 minor notes deferred and device UI smoke test still pending.
 
 ## Next steps
 
-1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–17 are complete, start at Task 18 (optional app PIN, biometric unlock, and recovery).
+1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–18 are complete, start at Task 19 (local bill reminders and notification permission).
 2. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`.
 3. After all tasks, run the final whole-branch review and finish the branch.
 
