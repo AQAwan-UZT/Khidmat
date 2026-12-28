@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-28  
 **Workspace:** `E:\Khidmat`  
-**Current stage:** MVP implementation in progress (subagent-driven; Tasks 1–12 complete, Tasks 13–20 remaining)
+**Current stage:** MVP implementation in progress (subagent-driven; Tasks 1–13 complete, Tasks 14–20 remaining)
 
 ## Status at a glance
 
@@ -12,7 +12,7 @@
 | Backup design | Approved: Google Drive auto-backup primary, manual encrypted fallback |
 | App PIN recovery | Approved: linked Google account or Android device credential |
 | Implementation plan | Approved (20 tasks) |
-| App code | In progress — Tasks 1–12 complete (scaffold through Karobar workspace); next is Task 13 transfers and reports |
+| App code | In progress — Tasks 1–13 complete (scaffold through transfers and reports); next is Task 14 More screens |
 | Git repository | Initialized on branch `ghar-karobar-mvp` |
 | Execution method | Subagent-driven development |
 
@@ -78,10 +78,11 @@
 - **2026-12-28:** Task 10 complete: app container, onboarding, two-book shell; fix round corrected action routes, onboarding progress label, and restored existing Urdu copy.
 - **2026-12-28:** Task 11 complete: Ghar home/Hisaab/Bachat screens, forms, income allocation, undo, bill confirmation, receipt photo; fix round moved thumbnail decode off main thread with downsampling and added explicit bill-pay completion signal.
 - **2026-12-28:** Task 12 complete: Karobar home/customers/Hisaab screens, cash and credit sales, payments with advances, business expenses, reminder share-sheet builder, and search; review approved with 5 minor notes deferred.
+- **2026-12-28:** Task 13 complete: cross-book transfer sheet with linked edit/delete, monthly reports screen, and Hisaab transfer affordances; fix round added synchronous in-flight write guard so double-tap cannot duplicate linked transfer pairs.
 
 ## Next steps
 
-1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–12 are complete, start at Task 13 (cross-book transfer UI and monthly reports).
+1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–13 are complete, start at Task 14 (More screens: language, mode, categories, family, privacy).
 2. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`.
 3. After all tasks, run the final whole-branch review and finish the branch.
 
