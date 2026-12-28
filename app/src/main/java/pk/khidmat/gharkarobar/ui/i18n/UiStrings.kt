@@ -141,6 +141,22 @@ enum class UiTextKey {
     CATEGORY_OTHER,
     CATEGORY_INCOME,
     CATEGORY_OTHER_INCOME,
+
+    // Karobar workspace (Task 12)
+    TODAY_EXPENSES,
+    ADVANCES,
+    ADVANCE,
+    CUSTOMER_NAME,
+    PHONE,
+    OPENING_UDHAAR,
+    OPENING_UDHAAR_HELP,
+    CUSTOMER_LEDGER,
+    WHATSAPP_REMINDER,
+    SHARE_REMINDER_TITLE,
+    CATEGORY_STOCK,
+    CATEGORY_SHOP,
+    WILL_BECOME_ADVANCE,
+    TRANSFER,
 }
 
 class UiStrings(
@@ -291,6 +307,20 @@ class UiStrings(
             UiTextKey.CATEGORY_OTHER to "Other",
             UiTextKey.CATEGORY_INCOME to "Income",
             UiTextKey.CATEGORY_OTHER_INCOME to "Other income",
+            UiTextKey.TODAY_EXPENSES to "Today's expenses",
+            UiTextKey.ADVANCES to "Advances",
+            UiTextKey.ADVANCE to "Advance",
+            UiTextKey.CUSTOMER_NAME to "Customer name",
+            UiTextKey.PHONE to "Phone",
+            UiTextKey.OPENING_UDHAAR to "Opening udhaar",
+            UiTextKey.OPENING_UDHAAR_HELP to "Opening udhaar is not counted as today's sale.",
+            UiTextKey.CUSTOMER_LEDGER to "Customer ledger",
+            UiTextKey.WHATSAPP_REMINDER to "WhatsApp reminder",
+            UiTextKey.SHARE_REMINDER_TITLE to "Share reminder",
+            UiTextKey.CATEGORY_STOCK to "Stock",
+            UiTextKey.CATEGORY_SHOP to "Shop",
+            UiTextKey.WILL_BECOME_ADVANCE to "Extra amount will become an advance",
+            UiTextKey.TRANSFER to "Transfer",
         )
 
         private val romanUrdu: Map<UiTextKey, String> = mapOf(
@@ -427,6 +457,20 @@ class UiStrings(
             UiTextKey.CATEGORY_OTHER to "Doosra",
             UiTextKey.CATEGORY_INCOME to "Aamdani",
             UiTextKey.CATEGORY_OTHER_INCOME to "Doosri aamdani",
+            UiTextKey.TODAY_EXPENSES to "Aaj ka kharcha",
+            UiTextKey.ADVANCES to "Advance",
+            UiTextKey.ADVANCE to "Advance",
+            UiTextKey.CUSTOMER_NAME to "Gahak ka naam",
+            UiTextKey.PHONE to "Phone",
+            UiTextKey.OPENING_UDHAAR to "Purana udhaar",
+            UiTextKey.OPENING_UDHAAR_HELP to "Purana udhaar aaj ki sale mein nahi jura jata.",
+            UiTextKey.CUSTOMER_LEDGER to "Gahak ka hisaab",
+            UiTextKey.WHATSAPP_REMINDER to "WhatsApp yaad dahaani",
+            UiTextKey.SHARE_REMINDER_TITLE to "Yaad dahaani share karein",
+            UiTextKey.CATEGORY_STOCK to "Stock",
+            UiTextKey.CATEGORY_SHOP to "Dukan",
+            UiTextKey.WILL_BECOME_ADVANCE to "Faltu raqam advance ban jayegi",
+            UiTextKey.TRANSFER to "Transfer",
         )
 
         private val urdu: Map<UiTextKey, String> = mapOf(
@@ -563,6 +607,20 @@ class UiStrings(
             UiTextKey.CATEGORY_OTHER to "دیگر",
             UiTextKey.CATEGORY_INCOME to "آمدنی",
             UiTextKey.CATEGORY_OTHER_INCOME to "دیگر آمدنی",
+            UiTextKey.TODAY_EXPENSES to "آج کا خرچ",
+            UiTextKey.ADVANCES to "ایڈوانس",
+            UiTextKey.ADVANCE to "ایڈوانس",
+            UiTextKey.CUSTOMER_NAME to "گاہک کا نام",
+            UiTextKey.PHONE to "فون",
+            UiTextKey.OPENING_UDHAAR to "پرانا ادھار",
+            UiTextKey.OPENING_UDHAAR_HELP to "پرانا ادھار آج کی فروخت میں شمار نہیں ہوتا۔",
+            UiTextKey.CUSTOMER_LEDGER to "گاہک کا حساب",
+            UiTextKey.WHATSAPP_REMINDER to "واٹس ایپ یاد دہانی",
+            UiTextKey.SHARE_REMINDER_TITLE to "یاد دہانی شیئر کریں",
+            UiTextKey.CATEGORY_STOCK to "اسٹاک",
+            UiTextKey.CATEGORY_SHOP to "دکان",
+            UiTextKey.WILL_BECOME_ADVANCE to "زیادہ رقم ایڈوانس بن جائے گی",
+            UiTextKey.TRANSFER to "منتقلی",
         )
     }
 }

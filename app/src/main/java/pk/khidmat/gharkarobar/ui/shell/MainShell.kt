@@ -63,6 +63,15 @@ import pk.khidmat.gharkarobar.ui.ghar.GharSavingsScreen
 import pk.khidmat.gharkarobar.ui.ghar.GharViewModel
 import pk.khidmat.gharkarobar.ui.ghar.IncomeAllocationSheet
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
+import pk.khidmat.gharkarobar.ui.karobar.KarobarCashSaleFormScreen
+import pk.khidmat.gharkarobar.ui.karobar.KarobarCreditSaleFormScreen
+import pk.khidmat.gharkarobar.ui.karobar.KarobarCustomerFormScreen
+import pk.khidmat.gharkarobar.ui.karobar.KarobarCustomersScreen
+import pk.khidmat.gharkarobar.ui.karobar.KarobarExpenseFormScreen
+import pk.khidmat.gharkarobar.ui.karobar.KarobarHomeScreen
+import pk.khidmat.gharkarobar.ui.karobar.KarobarLedgerScreen
+import pk.khidmat.gharkarobar.ui.karobar.KarobarPaymentFormScreen
+import pk.khidmat.gharkarobar.ui.karobar.KarobarViewModel
 import pk.khidmat.gharkarobar.ui.theme.GharColors
 import pk.khidmat.gharkarobar.ui.theme.KarobarColors
 import pk.khidmat.gharkarobar.ui.theme.LocalStrings
@@ -96,8 +105,13 @@ fun MainShell(config: ShellConfig) {
         GharViewModel(container.ledger, container.ghar, container.taxonomy)
     }
     val gharState by gharViewModel.state.collectAsState()
+    val karobarViewModel = remember {
+        KarobarViewModel(container.ledger, container.karobar, container.taxonomy)
+    }
+    val karobarState by karobarViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(gharViewModel) { gharViewModel.start() }
+    LaunchedEffect(karobarViewModel) { karobarViewModel.start() }
     LaunchedEffect(gharState.error, gharState.info, gharState.undoId) {
         val messageKey = gharState.error
             ?: gharState.info
@@ -117,6 +131,16 @@ fun MainShell(config: ShellConfig) {
             } else {
                 gharViewModel.consumeMessage()
             }
+        }
+    }
+    LaunchedEffect(karobarState.error, karobarState.info) {
+        val messageKey = karobarState.error ?: karobarState.info
+        if (messageKey != null) {
+            snackbarHostState.showSnackbar(
+                message = strings[messageKey],
+                duration = SnackbarDuration.Short,
+            )
+            karobarViewModel.consumeMessage()
         }
     }
     val navController = rememberNavController()
@@ -235,12 +259,27 @@ fun MainShell(config: ShellConfig) {
                     gharBillRoute,
                     gharSavingRoute,
                 )
+                val karobarCashSaleRoute = addRoute(BookType.KAROBAR, "cash_sale")
+                val karobarCreditSaleRoute = addRoute(BookType.KAROBAR, "credit_sale")
+                val karobarPaymentRoute = addRoute(BookType.KAROBAR, "payment")
+                val karobarExpenseRoute = addRoute(BookType.KAROBAR, "expense")
+                val karobarCustomerRoute = addRoute(BookType.KAROBAR, "customer")
+                val implementedKarobarRoutes = setOf(
+                    ShellRoutes.KAROBAR_HOME,
+                    ShellRoutes.KAROBAR_CUSTOMERS,
+                    ShellRoutes.KAROBAR_HISAAB,
+                    karobarCashSaleRoute,
+                    karobarCreditSaleRoute,
+                    karobarPaymentRoute,
+                    karobarExpenseRoute,
+                    karobarCustomerRoute,
+                )
                 NavHost(
                     navController = navController,
                     startDestination = if (config.startBook == BookType.GHAR) gharHomeRoute() else karobarHomeRoute(),
                 ) {
                     shellDestinations.forEach { (route, titleKey) ->
-                        if (route !in implementedGharRoutes) {
+                        if (route !in implementedGharRoutes && route !in implementedKarobarRoutes) {
                             composable(route) { PlaceholderScreen(title = strings[titleKey]) }
                         }
                     }
@@ -351,6 +390,114 @@ fun MainShell(config: ShellConfig) {
                             state = gharState,
                             onSave = { name, target ->
                                 gharViewModel.createGoal(name, target)
+                            },
+                            onDone = { navController.popBackStack() },
+                        )
+                    }
+                    composable(ShellRoutes.KAROBAR_HOME) {
+                        KarobarHomeScreen(
+                            state = karobarState,
+                            onCashSale = {
+                                navController.navigate(karobarCashSaleRoute) { launchSingleTop = true }
+                            },
+                            onCreditSale = {
+                                navController.navigate(karobarCreditSaleRoute) { launchSingleTop = true }
+                            },
+                            onPayment = {
+                                navController.navigate(karobarPaymentRoute) { launchSingleTop = true }
+                            },
+                            onBusinessExpense = {
+                                navController.navigate(karobarExpenseRoute) { launchSingleTop = true }
+                            },
+                            onNewCustomer = {
+                                navController.navigate(karobarCustomerRoute) { launchSingleTop = true }
+                            },
+                        )
+                    }
+                    composable(ShellRoutes.KAROBAR_CUSTOMERS) {
+                        KarobarCustomersScreen(
+                            state = karobarState,
+                            onSearch = karobarViewModel::setSearch,
+                            onSelectCustomer = karobarViewModel::selectCustomer,
+                            onClearCustomer = karobarViewModel::clearCustomer,
+                        )
+                    }
+                    composable(ShellRoutes.KAROBAR_HISAAB) {
+                        KarobarLedgerScreen(
+                            state = karobarState,
+                            onSearch = karobarViewModel::setSearch,
+                            onUpdate = { id, amount, categoryId, note, atMillis ->
+                                karobarViewModel.updateBusinessExpense(
+                                    id,
+                                    amount,
+                                    categoryId,
+                                    note,
+                                    atMillis,
+                                )
+                            },
+                            onDelete = karobarViewModel::deleteBusinessExpense,
+                        )
+                    }
+                    composable(karobarCashSaleRoute) {
+                        KarobarCashSaleFormScreen(
+                            state = karobarState,
+                            onSave = { accountId, amount, note, atMillis ->
+                                karobarViewModel.recordCashSale(accountId, amount, note, atMillis)
+                            },
+                            onDone = { navController.popBackStack() },
+                        )
+                    }
+                    composable(karobarCreditSaleRoute) {
+                        KarobarCreditSaleFormScreen(
+                            state = karobarState,
+                            onSave = { customerId, amount, note, dueDate, atMillis ->
+                                karobarViewModel.recordCreditSale(
+                                    customerId,
+                                    amount,
+                                    note,
+                                    dueDate,
+                                    atMillis,
+                                )
+                            },
+                            onDone = { navController.popBackStack() },
+                        )
+                    }
+                    composable(karobarPaymentRoute) {
+                        KarobarPaymentFormScreen(
+                            state = karobarState,
+                            onSave = { customerId, accountId, amount, note, atMillis ->
+                                karobarViewModel.recordPayment(
+                                    customerId,
+                                    accountId,
+                                    amount,
+                                    note,
+                                    atMillis,
+                                )
+                            },
+                            onDone = { navController.popBackStack() },
+                        )
+                    }
+                    composable(karobarExpenseRoute) {
+                        KarobarExpenseFormScreen(
+                            state = karobarState,
+                            onSave = { accountId, amount, categoryId, note, receiptPhotoPath, atMillis ->
+                                karobarViewModel.recordBusinessExpense(
+                                    accountId,
+                                    amount,
+                                    categoryId,
+                                    note,
+                                    receiptPhotoPath,
+                                    atMillis,
+                                )
+                            },
+                            onDone = { navController.popBackStack() },
+                        )
+                    }
+                    composable(karobarCustomerRoute) {
+                        KarobarCustomerFormScreen(
+                            state = karobarState,
+                            onSave = { name, phone, openingUdhaar ->
+                                karobarViewModel.createCustomer(name, openingUdhaar, phone)
                             },
                             onDone = { navController.popBackStack() },
                         )
