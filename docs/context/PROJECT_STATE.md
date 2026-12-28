@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-28  
 **Workspace:** `E:\Khidmat`  
-**Current stage:** Implementation plan drafted; awaiting review and execution-method choice
+**Current stage:** MVP implementation in progress (subagent-driven; Tasks 1–2 complete, Tasks 3–20 remaining)
 
 ## Status at a glance
 
@@ -11,10 +11,10 @@
 | Product design | Approved |
 | Backup design | Approved: Google Drive auto-backup primary, manual encrypted fallback |
 | App PIN recovery | Approved: linked Google account or Android device credential |
-| Implementation plan | Draft complete (20 tasks), self-reviewed; awaiting user review |
-| App code | Not started |
-| Git repository | Not initialized yet |
-| Execution method | Not chosen yet |
+| Implementation plan | Approved (20 tasks) |
+| App code | In progress — Tasks 1–2 complete (scaffold, app language, Room schema/DAOs/database factory) |
+| Git repository | Initialized on branch `ghar-karobar-mvp` |
+| Execution method | Subagent-driven development |
 
 ## What we are building
 
@@ -71,16 +71,15 @@
 - **2026-12-28:** Created memory files (`AGENTS.md`, `PROJECT_STATE.md`, `DECISIONS.md`, `GLOSSARY.md`).
 - **2026-12-28:** Finished the MVP plan: Tasks 1–20 cover scaffold, schema, money rules, ledger/Ghar/Karobar repositories, localization/components, settings/security, reports, shell, all screens, cross-book transfer UI, More screens, manual and Drive backup, PIN recovery, bill reminders, and pilot acceptance.
 - **2026-12-28:** Self-reviewed the plan against the spec and added missing items: first-backup and stale/failed backup cards, “delete Drive backups”, quick-add Undo, optional post-income allocation prompt, account management, business-expense edit/delete, and receipt photos for business expenses.
+- **2026-12-28:** User approved the plan and chose subagent-driven execution. Initialized git on branch `ghar-karobar-mvp`; preflight scan corrected contradictory test arithmetic/interfaces in the plan.
+- **2026-12-28:** Task 1 complete: Android scaffold, Gradle 8.11.1 wrapper, app language enum and test.
+- **2026-12-28:** Task 2 complete: Room ledger schema, entities, converters, DAOs, database, and database factory.
 
 ## Next steps
 
-1. User reviews `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md`, starting with **Review Focus** (cross-book edits/deletes, backup integrity, forgot PIN, recurring bill edges, day/week boundaries).
-2. User chooses the execution method:
-   - **Subagent-driven** (recommended for thoroughness), or
-   - **Native** (faster, single session).
-3. After approval and method choice, load the matching execution skill (`subagent-driven-development` or `executing-plans`) and implement task by task.
-4. Initialize the git repo and Android project in Task 1 of the plan.
-5. Do not write app code before the plan is approved and the execution method is chosen.
+1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–2 are complete.
+2. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`.
+3. After all tasks, run the final whole-branch review and finish the branch.
 
 ## Risks to keep visible
 
@@ -97,5 +96,5 @@
 - The user wants **small chunks**, not huge single responses.
 - Do not re-ask design questions that are already settled; read `DECISIONS.md` first.
 - The user uses simple English; keep explanations plain.
-- The plan is written and self-reviewed, but **not yet approved by the user**; no app code has been started.
-- The next action is user review and execution-method choice; do not start coding before both.
+- The plan is approved and execution is underway in subagent-driven mode on `ghar-karobar-mvp`.
+- Resume from `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`; do not re-dispatch completed tasks.
