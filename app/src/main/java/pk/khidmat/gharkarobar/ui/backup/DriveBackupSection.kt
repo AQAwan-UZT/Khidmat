@@ -41,7 +41,7 @@ fun DriveBackupSection(
     restoreOnly: Boolean = false,
 ) {
     val strings = LocalStrings.current
-    var confirmEnable by remember { mutableStateOf(false) }
+    var pendingDisclosure by remember { mutableStateOf<DisclosureAction?>(null) }
     var confirmUnlink by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var pendingRestoreId by remember { mutableStateOf<String?>(null) }
@@ -64,7 +64,7 @@ fun DriveBackupSection(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Button(
-                    onClick = onBeginRestore,
+                    onClick = { pendingDisclosure = DisclosureAction.RESTORE },
                     enabled = !state.busy && state.needsGoogleAuth == null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -72,7 +72,7 @@ fun DriveBackupSection(
                 }
             } else {
                 Button(
-                    onClick = { confirmEnable = true },
+                    onClick = { pendingDisclosure = DisclosureAction.ENABLE },
                     enabled = !state.busy && state.needsGoogleAuth == null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -101,6 +101,10 @@ fun DriveBackupSection(
                 text = strings[UiTextKey.DRIVE_BACKUP_SCHEDULE_NOTE],
                 style = MaterialTheme.typography.bodySmall,
             )
+            Text(
+                text = strings[UiTextKey.DRIVE_PRIVACY_DISCLOSURE],
+                style = MaterialTheme.typography.bodySmall,
+            )
             if (!restoreOnly) {
                 PrimaryAction(
                     text = strings[UiTextKey.BACKUP_NOW],
@@ -113,12 +117,12 @@ fun DriveBackupSection(
                 text = strings[UiTextKey.BACKUP_DRIVE_LIST_TITLE],
                 style = MaterialTheme.typography.titleMedium,
             )
-            if (state.backups.isEmpty()) {
+            if (state.backupsLoaded && state.backups.isEmpty()) {
                 Text(
                     text = strings[UiTextKey.NO_BACKUPS_YET],
                     style = MaterialTheme.typography.bodyMedium,
                 )
-            } else {
+            } else if (state.backups.isNotEmpty()) {
                 state.backups.forEach { info ->
                     BackupRow(
                         info = info,
@@ -127,6 +131,13 @@ fun DriveBackupSection(
                         onRestore = { pendingRestoreId = info.fileId },
                     )
                 }
+            }
+            OutlinedButton(
+                onClick = onBeginRestore,
+                enabled = !state.busy && state.needsGoogleAuth == null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(strings[UiTextKey.RESTORE_FROM_DRIVE])
             }
 
             if (!restoreOnly) {
@@ -149,16 +160,20 @@ fun DriveBackupSection(
         }
     }
 
-    if (confirmEnable) {
+    val disclosure = pendingDisclosure
+    if (disclosure != null) {
         ConfirmDialog(
             title = strings[UiTextKey.DRIVE_DISCLOSURE_CONFIRM_TITLE],
             message = strings[UiTextKey.DRIVE_PRIVACY_DISCLOSURE],
             confirmLabel = strings[UiTextKey.CONTINUE],
             onConfirm = {
-                confirmEnable = false
-                onEnable()
+                pendingDisclosure = null
+                when (disclosure) {
+                    DisclosureAction.ENABLE -> onEnable()
+                    DisclosureAction.RESTORE -> onBeginRestore()
+                }
             },
-            onDismiss = { confirmEnable = false },
+            onDismiss = { pendingDisclosure = null },
         )
     }
     if (confirmUnlink) {
@@ -199,6 +214,11 @@ fun DriveBackupSection(
             onDismiss = { pendingRestoreId = null },
         )
     }
+}
+
+private enum class DisclosureAction {
+    ENABLE,
+    RESTORE,
 }
 
 @Composable

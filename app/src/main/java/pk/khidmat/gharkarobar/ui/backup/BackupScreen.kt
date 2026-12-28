@@ -30,6 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,19 +46,24 @@ import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
 import pk.khidmat.gharkarobar.ui.theme.LocalStrings
 
 @Composable
-fun rememberBackupViewModel(): BackupViewModel {
+fun rememberBackupViewModel(key: String = "backup"): BackupViewModel {
     val container = LocalAppContainer.current
     val context = LocalContext.current
-    return remember(container) {
-        BackupViewModel(
-            settings = container.settings,
-            drive = container.driveBackup,
-            backup = container.backup,
-            auth = container.googleDriveAuth,
-            scheduler = container.backupScheduler,
-            shareDir = File(context.cacheDir, "backups"),
-        )
+    val factory = remember(container, context) {
+        viewModelFactory {
+            initializer {
+                BackupViewModel(
+                    settings = container.settings,
+                    drive = container.driveBackup,
+                    backup = container.backup,
+                    auth = container.googleDriveAuth,
+                    scheduler = container.backupScheduler,
+                    shareDir = File(context.cacheDir, "backups"),
+                )
+            }
+        }
     }
+    return viewModel(key = key, factory = factory)
 }
 
 @Composable
@@ -74,6 +82,12 @@ fun BackupScreen(
     LaunchedEffect(viewModel) { viewModel.start() }
     GoogleAuthLauncher(viewModel = viewModel, auth = auth)
 
+    LaunchedEffect(state.settings.backupEnabled, state.backupsLoaded) {
+        if (state.settings.backupEnabled && !state.backupsLoaded) {
+            viewModel.loadBackupsOnOpen()
+        }
+    }
+
     LaunchedEffect(state.dataReplaced) {
         if (state.dataReplaced) {
             delay(1200)
@@ -82,6 +96,7 @@ fun BackupScreen(
             } else {
                 (context as? Activity)?.recreate()
             }
+            viewModel.acknowledgeRestoreComplete()
         }
     }
 

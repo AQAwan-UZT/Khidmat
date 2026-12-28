@@ -20,10 +20,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -40,16 +42,17 @@ import pk.khidmat.gharkarobar.ui.theme.KhidmatTheme
 import pk.khidmat.gharkarobar.ui.theme.LocalStrings
 
 @Composable
-fun OnboardingScreen() {
+fun OnboardingScreen(onRestoreFlowChanged: (Boolean) -> Unit = {}) {
     val container = LocalAppContainer.current
     val viewModel = remember { OnboardingViewModel(CompleteOnboarding(container.settings, container.ledger, container.ghar)) }
     val state by viewModel.state.collectAsState()
-    var showRestore by remember { mutableStateOf(false) }
+    var showRestore by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showRestore) { onRestoreFlowChanged(showRestore) }
 
     // Preview selected language during onboarding (Task 7 follow-up / ruling).
     KhidmatTheme(language = state.language) {
         if (showRestore) {
-            val backupViewModel = rememberBackupViewModel()
+            val backupViewModel = rememberBackupViewModel(key = "onboarding-backup")
             BackupScreen(
                 viewModel = backupViewModel,
                 auth = container.googleDriveAuth,

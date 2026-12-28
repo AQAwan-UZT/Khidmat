@@ -50,6 +50,7 @@ data class BackupUiState(
     val needsGoogleAuth: BackupAuthAction? = null,
     val manualShareFile: File? = null,
     val dataReplaced: Boolean = false,
+    val backupsLoaded: Boolean = false,
 )
 
 class BackupViewModel(
@@ -152,6 +153,7 @@ class BackupViewModel(
                     _state.update {
                         it.copy(
                             backups = list,
+                            backupsLoaded = true,
                             error = null,
                             info = if (action == BackupAuthAction.DELETE_BACKUPS) {
                                 UiTextKey.BACKUPS_DELETED
@@ -280,6 +282,7 @@ class BackupViewModel(
                     _state.update {
                         it.copy(
                             backups = emptyList(),
+                            backupsLoaded = false,
                             error = null,
                             needsGoogleAuth = null,
                         )
@@ -349,6 +352,7 @@ class BackupViewModel(
                     _state.update {
                         it.copy(
                             backups = list,
+                            backupsLoaded = true,
                             error = null,
                             info = UiTextKey.BACKUPS_DELETED,
                             needsGoogleAuth = null,
@@ -484,6 +488,67 @@ class BackupViewModel(
         _state.update { it.copy(manualShareFile = null) }
     }
 
+    /**
+     * Best-effort list load when the enabled Backup screen is opened. It uses
+     * the in-memory session or silent auth only; if Google needs consent the
+     * explicit "Restore from Google Drive" action handles it. It never uploads.
+     */
+    fun loadBackupsOnOpen() {
+        val snapshot = _state.value
+        if (
+            !snapshot.settings.backupEnabled ||
+            snapshot.backupsLoaded ||
+            snapshot.busy ||
+            snapshot.needsGoogleAuth != null
+        ) {
+            return
+        }
+        if (!beginBusy()) return
+        viewModelScope.launch {
+            try {
+                val current = withContext(ioDispatcher) { settings.settings.first() }
+                val email = current.backupAccountEmail
+                if (!current.backupEnabled || email.isNullOrBlank()) return@launch
+                val working = session?.takeIf { it.email == email } ?: withContext(ioDispatcher) {
+                    try {
+                        auth.silent(email)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                } ?: return@launch
+                val result = withContext(ioDispatcher) {
+                    try {
+                        Result.success(drive.backups(working))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
+                }
+                result.onSuccess { list ->
+                    session = working
+                    _state.update {
+                        it.copy(
+                            backups = list,
+                            backupsLoaded = true,
+                            error = null,
+                            needsGoogleAuth = null,
+                        )
+                    }
+                }
+            } finally {
+                endBusy()
+            }
+        }
+    }
+
+    /** Clears the restore-complete state before the Activity is recreated. */
+    fun acknowledgeRestoreComplete() {
+        _state.update { it.copy(dataReplaced = false, error = null, info = null) }
+    }
+
     private suspend fun backupAndReload(session: DriveSession): Result<List<DriveBackupInfo>> = try {
         drive.backupNow(session)
         Result.success(drive.backups(session))
@@ -498,6 +563,7 @@ class BackupViewModel(
             _state.update {
                 it.copy(
                     backups = list,
+                    backupsLoaded = true,
                     error = null,
                     needsGoogleAuth = null,
                 )

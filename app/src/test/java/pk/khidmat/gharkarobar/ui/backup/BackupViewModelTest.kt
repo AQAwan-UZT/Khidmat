@@ -690,4 +690,74 @@ class BackupViewModelTest {
         assertNull(vm.state.value.error)
         assertNull(vm.state.value.info)
     }
+
+    @Test fun `list for restore on enabled settings lists backups without upload or scheduling`() = runTest(main.dispatcher) {
+        runBlocking { settings.enableBackup("ali@example.com") }
+        val fileId = seedValidBackup(entryCount = 7)
+        val started = startedVm(); advanceUntilIdle()
+
+        started.onAuthorized(DriveSession("ali@example.com", "token"), BackupAuthAction.LIST_FOR_RESTORE)
+        advanceUntilIdle()
+
+        assertEquals(0, store.uploadCount)
+        assertEquals(0, store.deleteCalls)
+        assertFalse(scheduler.scheduled)
+        assertTrue(started.state.value.backupsLoaded)
+        assertEquals(1, started.state.value.backups.size)
+        assertEquals(fileId, started.state.value.backups.first().fileId)
+        assertEquals(7, started.state.value.backups.first().entryCount)
+        assertNull(started.state.value.error)
+        assertNull(started.state.value.needsGoogleAuth)
+        assertFalse(started.state.value.busy)
+    }
+
+    @Test fun `load backups on open uses silent auth without uploading`() = runTest(main.dispatcher) {
+        runBlocking { settings.enableBackup("ali@example.com") }
+        seedValidBackup(entryCount = 4)
+        auth.session = DriveSession("ali@example.com", "silent-token")
+        val started = startedVm(); advanceUntilIdle()
+
+        started.loadBackupsOnOpen()
+        advanceUntilIdle()
+
+        assertEquals(1, auth.silentCalls)
+        assertEquals(0, store.uploadCount)
+        assertTrue(started.state.value.backupsLoaded)
+        assertEquals(1, started.state.value.backups.size)
+        assertEquals(4, started.state.value.backups.first().entryCount)
+        assertNull(started.state.value.error)
+        assertNull(started.state.value.needsGoogleAuth)
+        assertFalse(started.state.value.busy)
+    }
+
+    @Test fun `load backups on open leaves consent prompt to the explicit action`() = runTest(main.dispatcher) {
+        runBlocking { settings.enableBackup("ali@example.com") }
+        seedValidBackup()
+        val started = startedVm(); advanceUntilIdle()
+
+        started.loadBackupsOnOpen()
+        advanceUntilIdle()
+
+        assertEquals(1, auth.silentCalls)
+        assertFalse(started.state.value.backupsLoaded)
+        assertTrue(started.state.value.backups.isEmpty())
+        assertNull(started.state.value.needsGoogleAuth)
+        assertNull(started.state.value.error)
+        assertEquals(0, store.uploadCount)
+        assertFalse(started.state.value.busy)
+    }
+
+    @Test fun `acknowledge restore complete clears completion state`() = runTest(main.dispatcher) {
+        val encrypted = backup.exportEncrypted("correct horse".toCharArray())
+        vm.start(); advanceUntilIdle()
+        vm.restoreManual(encrypted, "correct horse".toCharArray())
+        advanceUntilIdle()
+        assertTrue(vm.state.value.dataReplaced)
+
+        vm.acknowledgeRestoreComplete()
+
+        assertFalse(vm.state.value.dataReplaced)
+        assertNull(vm.state.value.info)
+        assertNull(vm.state.value.error)
+    }
 }

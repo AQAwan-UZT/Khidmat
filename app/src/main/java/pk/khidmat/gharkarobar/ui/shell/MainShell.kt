@@ -136,6 +136,7 @@ fun MainShell(config: ShellConfig, onDataReplaced: () -> Unit = {}) {
         MoreViewModel(container.settings, container.taxonomy, container.ledger)
     }
     val moreState by moreViewModel.state.collectAsState()
+    val backupViewModel = rememberBackupViewModel()
     val nudgeViewModel = remember { BackupNudgeViewModel(container.settings, container.ledger) }
     val nudgeKind by nudgeViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -773,7 +774,6 @@ fun MainShell(config: ShellConfig, onDataReplaced: () -> Unit = {}) {
                         PrivacyScreen(onBack = { navController.popBackStack() })
                     }
                     composable(ShellRoutes.BACKUP) {
-                        val backupViewModel = rememberBackupViewModel()
                         BackupScreen(
                             viewModel = backupViewModel,
                             auth = container.googleDriveAuth,
