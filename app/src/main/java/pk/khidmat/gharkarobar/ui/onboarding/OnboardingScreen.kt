@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import pk.khidmat.gharkarobar.LocalAppContainer
 import pk.khidmat.gharkarobar.domain.model.AppLanguage
@@ -112,7 +113,12 @@ internal fun OnboardingContent(
                     Text(strings[UiTextKey.CHOOSE_LANGUAGE], style = MaterialTheme.typography.headlineSmall)
                     Text(strings[UiTextKey.CHOOSE_LANGUAGE_HELP], style = MaterialTheme.typography.bodyMedium)
                     LanguageCard("English", selected = state.language == AppLanguage.ENGLISH) { onSelectLanguage(AppLanguage.ENGLISH) }
-                    LanguageCard("Roman Urdu", selected = state.language == AppLanguage.ROMAN_URDU) { onSelectLanguage(AppLanguage.ROMAN_URDU) }
+                    LanguageCard(
+                        label = "Roman Urdu",
+                        selected = state.language == AppLanguage.ROMAN_URDU,
+                        onClick = { onSelectLanguage(AppLanguage.ROMAN_URDU) },
+                        modifier = Modifier.testTag("onboarding_language_roman"),
+                    )
                     LanguageCard("اردو", selected = state.language == AppLanguage.URDU) { onSelectLanguage(AppLanguage.URDU) }
                     TextButton(onClick = onRestore, enabled = !state.isSaving) {
                         Text(strings[UiTextKey.ONBOARDING_RESTORE_BUTTON])
@@ -123,7 +129,12 @@ internal fun OnboardingContent(
                     Text(strings[UiTextKey.HOW_WILL_YOU_USE], style = MaterialTheme.typography.headlineSmall)
                     ChoiceCard(strings[UiTextKey.USE_GHAR_ONLY], selected = state.mode == UserMode.GHAR) { onSelectMode(UserMode.GHAR) }
                     ChoiceCard(strings[UiTextKey.USE_KAROBAR_ONLY], selected = state.mode == UserMode.KAROBAR) { onSelectMode(UserMode.KAROBAR) }
-                    ChoiceCard(strings[UiTextKey.USE_BOTH], selected = state.mode == UserMode.BOTH) { onSelectMode(UserMode.BOTH) }
+                    ChoiceCard(
+                        label = strings[UiTextKey.USE_BOTH],
+                        selected = state.mode == UserMode.BOTH,
+                        onClick = { onSelectMode(UserMode.BOTH) },
+                        modifier = Modifier.testTag("onboarding_mode_both"),
+                    )
                 }
 
                 OnboardingStep.OPENING_CASH -> {
@@ -183,6 +194,11 @@ internal fun OnboardingContent(
                 text = primaryLabel,
                 onClick = onNext,
                 enabled = !state.isSaving,
+                modifier = if (primaryLabel == strings[UiTextKey.FINISH]) {
+                    Modifier.testTag("onboarding_finish")
+                } else {
+                    Modifier
+                },
             )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -192,7 +208,11 @@ internal fun OnboardingContent(
                     Spacer(Modifier.height(1.dp))
                 }
                 if (state.canSkip) {
-                    TextButton(onClick = onSkip, enabled = !state.isSaving) { Text(strings[UiTextKey.SKIP]) }
+                    TextButton(
+                        onClick = onSkip,
+                        enabled = !state.isSaving,
+                        modifier = Modifier.testTag("onboarding_skip"),
+                    ) { Text(strings[UiTextKey.SKIP]) }
                 }
             }
         }
@@ -200,9 +220,14 @@ internal fun OnboardingContent(
 }
 
 @Composable
-private fun ChoiceCard(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ChoiceCard(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(
@@ -220,6 +245,11 @@ private fun ChoiceCard(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LanguageCard(label: String, selected: Boolean, onClick: () -> Unit) {
-    ChoiceCard(label = label, selected = selected, onClick = onClick)
+private fun LanguageCard(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    ChoiceCard(label = label, selected = selected, modifier = modifier, onClick = onClick)
 }

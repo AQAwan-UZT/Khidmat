@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -333,6 +334,11 @@ fun MainShell(
                                 val label = if (book == BookType.GHAR) strings[UiTextKey.GHAR] else strings[UiTextKey.KAROBAR]
                                 SegmentedButton(
                                     selected = isSelected,
+                                    modifier = if (book == BookType.KAROBAR) {
+                                        Modifier.testTag("mode_switch_karobar")
+                                    } else {
+                                        Modifier
+                                    },
                                     onClick = {
                                         selectedBookName = book.name
                                         gharViewModel.refresh()
@@ -373,6 +379,14 @@ fun MainShell(
                         val selected = currentRoute == item.route
                         NavigationBarItem(
                             selected = selected,
+                            modifier = if (
+                                item.route == ShellRoutes.GHAR_MORE ||
+                                item.route == ShellRoutes.KAROBAR_MORE
+                            ) {
+                                Modifier.testTag("more_button")
+                            } else {
+                                Modifier
+                            },
                             onClick = {
                                 navController.navigate(item.route) {
                                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }

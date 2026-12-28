@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import pk.khidmat.gharkarobar.domain.model.BookType
 import pk.khidmat.gharkarobar.domain.money.Money
@@ -83,7 +84,7 @@ fun KarobarHomeScreen(
                         SummaryCard(
                             label = strings[UiTextKey.UDHAAR_REMAINING],
                             amount = summary?.outstandingUdhaar ?: Money(0),
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).testTag("karobar_udhaar"),
                         )
                     }
                     val advances = summary?.advances ?: Money(0)
