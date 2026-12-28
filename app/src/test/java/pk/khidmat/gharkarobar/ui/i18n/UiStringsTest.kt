@@ -22,6 +22,17 @@ class UiStringsTest {
         assertThrows(MissingStringException::class.java) { incomplete[UiTextKey.GHAR] }
     }
 
+    @Test fun `missing key exception names key and language`() {
+        val incomplete = UiStrings(AppLanguage.ROMAN_URDU, emptyMap())
+        val error = assertThrows(MissingStringException::class.java) { incomplete[UiTextKey.GHAR] }
+        assertTrue(error.message!!.contains("GHAR"))
+        assertTrue(error.message!!.contains("roman"))
+    }
+
+    @Test fun `existing urdu cash received copy is preserved`() {
+        assertEquals("نقد موصول", UiStrings(AppLanguage.URDU)[UiTextKey.CASH_RECEIVED])
+    }
+
     @Test fun `urdu drive disclosure says it is not end to end encrypted`() {
         assertTrue(UiStrings(AppLanguage.URDU)[UiTextKey.DRIVE_PRIVACY_DISCLOSURE].contains("اینڈ ٹو اینڈ انکرپٹ نہیں"))
     }

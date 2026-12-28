@@ -3,7 +3,7 @@
 import pk.khidmat.gharkarobar.domain.model.AppLanguage
 
 class MissingStringException(key: UiTextKey, language: AppLanguage) :
-    IllegalStateException("Missing string for key= language=")
+    IllegalStateException("Missing string for key=$key language=${language.tag}")
 
 enum class UiTextKey {
     APP_NAME,
@@ -239,7 +239,7 @@ class UiStrings(
             UiTextKey.KAROBAR to "کاروبار",
             UiTextKey.KHARCH_KE_LIYE_BACHA to "خرچ کے لیے بچا",
             UiTextKey.TODAY_SALES to "آج کی فروخت",
-            UiTextKey.CASH_RECEIVED to "نقد وصول",
+            UiTextKey.CASH_RECEIVED to "نقد موصول",
             UiTextKey.UDHAAR_REMAINING to "ادھار باقی",
             UiTextKey.ENABLE_DRIVE_BACKUP to "گوگل ڈرائیو سے بیک اپ کریں",
             UiTextKey.DRIVE_PRIVACY_DISCLOSURE to "گوگل ڈرائیو بیک اپ آپ کے گوگل اکاؤنٹ سے محفوظ ہوتا ہے۔ یہ ایپ اسے اینڈ ٹو اینڈ انکرپٹ نہیں کرتی۔",

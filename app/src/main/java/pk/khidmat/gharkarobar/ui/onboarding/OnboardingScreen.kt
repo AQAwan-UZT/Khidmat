@@ -34,7 +34,6 @@ import pk.khidmat.gharkarobar.domain.model.UserMode
 import pk.khidmat.gharkarobar.domain.usecase.CompleteOnboarding
 import pk.khidmat.gharkarobar.ui.components.AmountField
 import pk.khidmat.gharkarobar.ui.components.PrimaryButton
-import pk.khidmat.gharkarobar.ui.components.SecondaryButton
 import pk.khidmat.gharkarobar.ui.i18n.UiStrings
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
 import pk.khidmat.gharkarobar.ui.theme.LocalStrings
@@ -78,13 +77,6 @@ internal fun OnboardingContent(
     onSkip: () -> Unit,
 ) {
     val strings = LocalStrings.current
-    val totalSteps = if (state.mode == UserMode.KAROBAR) 3 else 4
-    val stepNumber = when (state.step) {
-        OnboardingStep.LANGUAGE -> 1
-        OnboardingStep.USAGE -> 2
-        OnboardingStep.OPENING_CASH -> 3
-        OnboardingStep.FIRST_GOAL -> 4
-    }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -94,7 +86,7 @@ internal fun OnboardingContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = "  / ",
+                text = state.stepOfLabel,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )

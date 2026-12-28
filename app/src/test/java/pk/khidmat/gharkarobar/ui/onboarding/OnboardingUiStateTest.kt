@@ -62,4 +62,20 @@ class OnboardingUiStateTest {
         assertEquals("Eid", draft.firstGoalName)
         assertEquals(Money(20_000), draft.firstGoalTarget)
     }
+
+    @Test
+    fun stepOfLabelShowsComputedStepNumberAndTotalSteps() {
+        val language = OnboardingUiState()
+        assertEquals("1 / 4", language.stepOfLabel)
+        assertTrue(language.stepOfLabel.isNotBlank())
+
+        val karobarCash = OnboardingUiState(step = OnboardingStep.OPENING_CASH, mode = UserMode.KAROBAR)
+        assertEquals("3 / 3", karobarCash.stepOfLabel)
+
+        val gharGoal = OnboardingUiState(step = OnboardingStep.FIRST_GOAL, mode = UserMode.GHAR)
+        assertEquals("4 / 4", gharGoal.stepOfLabel)
+
+        val usage = OnboardingUiState(step = OnboardingStep.USAGE, mode = UserMode.BOTH)
+        assertEquals("2 / 4", usage.stepOfLabel)
+    }
 }

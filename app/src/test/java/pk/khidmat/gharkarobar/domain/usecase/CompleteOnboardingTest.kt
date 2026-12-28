@@ -148,4 +148,32 @@ class CompleteOnboardingTest {
         assertEquals(Money(0), ledger.accountBalances(BookType.GHAR).single().balance)
         assertEquals(Money(0), ledger.accountBalances(BookType.KAROBAR).single().balance)
     }
+
+    @Test
+    fun `repeated completion preserves existing ghar and karobar opening balances`() = runTest {
+        complete(
+            OnboardingDraft(
+                AppLanguage.ENGLISH,
+                UserMode.BOTH,
+                gharOpeningCash = Money(10_000),
+                karobarOpeningCash = Money(20_000),
+                firstGoalName = null,
+                firstGoalTarget = null,
+            )
+        )
+        complete(
+            OnboardingDraft(
+                AppLanguage.ROMAN_URDU,
+                UserMode.BOTH,
+                gharOpeningCash = Money(99_000),
+                karobarOpeningCash = Money(88_000),
+                firstGoalName = "Eid",
+                firstGoalTarget = Money(5_000),
+            )
+        )
+        assertEquals(1, ledger.accountBalances(BookType.GHAR).size)
+        assertEquals(1, ledger.accountBalances(BookType.KAROBAR).size)
+        assertEquals(Money(10_000), ledger.accountBalances(BookType.GHAR).single().balance)
+        assertEquals(Money(20_000), ledger.accountBalances(BookType.KAROBAR).single().balance)
+    }
 }

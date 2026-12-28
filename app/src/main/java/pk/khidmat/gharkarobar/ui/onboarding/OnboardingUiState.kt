@@ -37,6 +37,20 @@ data class OnboardingUiState(
     val canSkip: Boolean
         get() = step == OnboardingStep.OPENING_CASH || step == OnboardingStep.FIRST_GOAL
 
+    val totalSteps: Int
+        get() = if (mode == UserMode.KAROBAR) 3 else 4
+
+    val stepNumber: Int
+        get() = when (step) {
+            OnboardingStep.LANGUAGE -> 1
+            OnboardingStep.USAGE -> 2
+            OnboardingStep.OPENING_CASH -> 3
+            OnboardingStep.FIRST_GOAL -> 4
+        }
+
+    val stepOfLabel: String
+        get() = "$stepNumber / $totalSteps"
+
     val canContinue: Boolean
         get() = when (step) {
             OnboardingStep.LANGUAGE -> true

@@ -53,24 +53,22 @@ import pk.khidmat.gharkarobar.ui.theme.ModeTheme
 
 private data class NavItem(val route: String, val labelKey: UiTextKey, val icon: ImageVector)
 
-private fun gharHomeRoute() = "ghar/home"
-private fun karobarHomeRoute() = "karobar/home"
+private fun gharHomeRoute() = ShellRoutes.GHAR_HOME
+private fun karobarHomeRoute() = ShellRoutes.KAROBAR_HOME
 
 private fun gharTabs(): List<NavItem> = listOf(
-    NavItem("ghar/home", UiTextKey.GHAR, Icons.Filled.Home),
-    NavItem("ghar/hisaab", UiTextKey.HISAAB, Icons.Filled.List),
-    NavItem("ghar/bachat", UiTextKey.SAVINGS_TAB, Icons.Filled.Savings),
-    NavItem("ghar/more", UiTextKey.MORE, Icons.Filled.MoreHoriz),
+    NavItem(ShellRoutes.GHAR_HOME, UiTextKey.GHAR, Icons.Filled.Home),
+    NavItem(ShellRoutes.GHAR_HISAAB, UiTextKey.HISAAB, Icons.Filled.List),
+    NavItem(ShellRoutes.GHAR_BACHAT, UiTextKey.SAVINGS_TAB, Icons.Filled.Savings),
+    NavItem(ShellRoutes.GHAR_MORE, UiTextKey.MORE, Icons.Filled.MoreHoriz),
 )
 
 private fun karobarTabs(): List<NavItem> = listOf(
-    NavItem("karobar/home", UiTextKey.KAROBAR, Icons.Filled.Home),
-    NavItem("karobar/customers", UiTextKey.CUSTOMERS, Icons.Filled.People),
-    NavItem("karobar/hisaab", UiTextKey.HISAAB, Icons.Filled.List),
-    NavItem("karobar/more", UiTextKey.MORE, Icons.Filled.MoreHoriz),
+    NavItem(ShellRoutes.KAROBAR_HOME, UiTextKey.KAROBAR, Icons.Filled.Home),
+    NavItem(ShellRoutes.KAROBAR_CUSTOMERS, UiTextKey.CUSTOMERS, Icons.Filled.People),
+    NavItem(ShellRoutes.KAROBAR_HISAAB, UiTextKey.HISAAB, Icons.Filled.List),
+    NavItem(ShellRoutes.KAROBAR_MORE, UiTextKey.MORE, Icons.Filled.MoreHoriz),
 )
-
-private fun addRoute(book: BookType, action: String) = "/add/"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -182,28 +180,9 @@ fun MainShell(config: ShellConfig) {
                     navController = navController,
                     startDestination = if (config.startBook == BookType.GHAR) gharHomeRoute() else karobarHomeRoute(),
                 ) {
-                    composable("ghar/home") { PlaceholderScreen(title = strings[UiTextKey.GHAR]) }
-                    composable("ghar/hisaab") { PlaceholderScreen(title = strings[UiTextKey.HISAAB]) }
-                    composable("ghar/bachat") { PlaceholderScreen(title = strings[UiTextKey.SAVINGS_TAB]) }
-                    composable("ghar/more") { PlaceholderScreen(title = strings[UiTextKey.MORE]) }
-
-                    composable("karobar/home") { PlaceholderScreen(title = strings[UiTextKey.KAROBAR]) }
-                    composable("karobar/customers") { PlaceholderScreen(title = strings[UiTextKey.CUSTOMERS]) }
-                    composable("karobar/hisaab") { PlaceholderScreen(title = strings[UiTextKey.HISAAB]) }
-                    composable("karobar/more") { PlaceholderScreen(title = strings[UiTextKey.MORE]) }
-
-                    composable("ghar/add/expense") { PlaceholderScreen(title = strings[UiTextKey.KHARCHA]) }
-                    composable("ghar/add/income") { PlaceholderScreen(title = strings[UiTextKey.AAMDANI]) }
-                    composable("ghar/add/bill") { PlaceholderScreen(title = strings[UiTextKey.BILL]) }
-                    composable("ghar/add/saving") { PlaceholderScreen(title = strings[UiTextKey.SAVING_ACTION]) }
-                    composable("ghar/add/transfer_to_karobar") { PlaceholderScreen(title = strings[UiTextKey.GHAR_TO_KAROBAR]) }
-
-                    composable("karobar/add/cash_sale") { PlaceholderScreen(title = strings[UiTextKey.CASH_SALE]) }
-                    composable("karobar/add/credit_sale") { PlaceholderScreen(title = strings[UiTextKey.CREDIT_SALE]) }
-                    composable("karobar/add/payment") { PlaceholderScreen(title = strings[UiTextKey.PAYMENT_MILA]) }
-                    composable("karobar/add/expense") { PlaceholderScreen(title = strings[UiTextKey.BUSINESS_EXPENSE]) }
-                    composable("karobar/add/customer") { PlaceholderScreen(title = strings[UiTextKey.NAYA_CUSTOMER]) }
-                    composable("karobar/add/transfer_to_ghar") { PlaceholderScreen(title = strings[UiTextKey.KAROBAR_TO_GHAR]) }
+                    shellDestinations.forEach { (route, titleKey) ->
+                        composable(route) { PlaceholderScreen(title = strings[titleKey]) }
+                    }
                 }
             }
         }
@@ -221,15 +200,15 @@ fun MainShell(config: ShellConfig) {
                         style = MaterialTheme.typography.titleMedium,
                     )
                     val actions = actionItems(currentBook, config.showModeSwitch)
-                    actions.forEach { (labelKey, route) ->
+                    actions.forEach { action ->
                         Button(
                             onClick = {
                                 showSheet = false
-                                navController.navigate(route) { launchSingleTop = true }
+                                navController.navigate(action.route) { launchSingleTop = true }
                             },
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                         ) {
-                            Text(strings[labelKey])
+                            Text(strings[action.labelKey])
                         }
                     }
                     Spacer(Modifier.height(20.dp))
@@ -239,23 +218,3 @@ fun MainShell(config: ShellConfig) {
     }
 }
 
-private fun actionItems(book: BookType, bothMode: Boolean): List<Pair<UiTextKey, String>> {
-    return if (book == BookType.GHAR) {
-        buildList {
-            add(UiTextKey.KHARCHA to addRoute(BookType.GHAR, "expense"))
-            add(UiTextKey.AAMDANI to addRoute(BookType.GHAR, "income"))
-            add(UiTextKey.BILL to addRoute(BookType.GHAR, "bill"))
-            add(UiTextKey.SAVING_ACTION to addRoute(BookType.GHAR, "saving"))
-            if (bothMode) add(UiTextKey.GHAR_TO_KAROBAR to addRoute(BookType.GHAR, "transfer_to_karobar"))
-        }
-    } else {
-        buildList {
-            add(UiTextKey.CASH_SALE to addRoute(BookType.KAROBAR, "cash_sale"))
-            add(UiTextKey.CREDIT_SALE to addRoute(BookType.KAROBAR, "credit_sale"))
-            add(UiTextKey.PAYMENT_MILA to addRoute(BookType.KAROBAR, "payment"))
-            add(UiTextKey.BUSINESS_EXPENSE to addRoute(BookType.KAROBAR, "expense"))
-            add(UiTextKey.NAYA_CUSTOMER to addRoute(BookType.KAROBAR, "customer"))
-            if (bothMode) add(UiTextKey.KAROBAR_TO_GHAR to addRoute(BookType.KAROBAR, "transfer_to_ghar"))
-        }
-    }
-}
