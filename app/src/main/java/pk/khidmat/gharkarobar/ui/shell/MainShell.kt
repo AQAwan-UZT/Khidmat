@@ -29,11 +29,18 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -44,7 +51,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import pk.khidmat.gharkarobar.LocalAppContainer
 import pk.khidmat.gharkarobar.domain.model.BookType
+import pk.khidmat.gharkarobar.ui.ghar.GharBillFormScreen
+import pk.khidmat.gharkarobar.ui.ghar.GharExpenseFormScreen
+import pk.khidmat.gharkarobar.ui.ghar.GharGoalFormScreen
+import pk.khidmat.gharkarobar.ui.ghar.GharHomeScreen
+import pk.khidmat.gharkarobar.ui.ghar.GharIncomeFormScreen
+import pk.khidmat.gharkarobar.ui.ghar.GharLedgerScreen
+import pk.khidmat.gharkarobar.ui.ghar.GharSavingsScreen
+import pk.khidmat.gharkarobar.ui.ghar.GharViewModel
+import pk.khidmat.gharkarobar.ui.ghar.IncomeAllocationSheet
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
 import pk.khidmat.gharkarobar.ui.theme.GharColors
 import pk.khidmat.gharkarobar.ui.theme.KarobarColors
@@ -74,6 +91,34 @@ private fun karobarTabs(): List<NavItem> = listOf(
 @Composable
 fun MainShell(config: ShellConfig) {
     val strings = LocalStrings.current
+    val container = LocalAppContainer.current
+    val gharViewModel = remember {
+        GharViewModel(container.ledger, container.ghar, container.taxonomy)
+    }
+    val gharState by gharViewModel.state.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(gharViewModel) { gharViewModel.start() }
+    LaunchedEffect(gharState.error, gharState.info, gharState.undoId) {
+        val messageKey = gharState.error
+            ?: gharState.info
+            ?: if (gharState.undoId != null) UiTextKey.SAVED else null
+        if (messageKey != null) {
+            val showUndo = gharState.error == null &&
+                gharState.info == null &&
+                gharState.undoId != null
+            val result = snackbarHostState.showSnackbar(
+                message = strings[messageKey],
+                actionLabel = if (showUndo) strings[UiTextKey.UNDO] else null,
+                withDismissAction = showUndo,
+                duration = if (showUndo) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed && showUndo) {
+                gharViewModel.undoLastAdd()
+            } else {
+                gharViewModel.consumeMessage()
+            }
+        }
+    }
     val navController = rememberNavController()
     var selectedBookName by rememberSaveable { mutableStateOf(config.startBook.name) }
     val selectedBook = BookType.valueOf(selectedBookName)
@@ -150,6 +195,7 @@ fun MainShell(config: ShellConfig) {
                     Icon(Icons.Filled.Add, contentDescription = strings[UiTextKey.ADD])
                 }
             },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 val tabs = if (currentBook == BookType.GHAR) gharTabs() else karobarTabs()
                 NavigationBar {
@@ -176,15 +222,149 @@ fun MainShell(config: ShellConfig) {
                     .fillMaxSize()
                     .padding(padding),
             ) {
+                val gharExpenseRoute = addRoute(BookType.GHAR, "expense")
+                val gharIncomeRoute = addRoute(BookType.GHAR, "income")
+                val gharBillRoute = addRoute(BookType.GHAR, "bill")
+                val gharSavingRoute = addRoute(BookType.GHAR, "saving")
+                val implementedGharRoutes = setOf(
+                    ShellRoutes.GHAR_HOME,
+                    ShellRoutes.GHAR_HISAAB,
+                    ShellRoutes.GHAR_BACHAT,
+                    gharExpenseRoute,
+                    gharIncomeRoute,
+                    gharBillRoute,
+                    gharSavingRoute,
+                )
                 NavHost(
                     navController = navController,
                     startDestination = if (config.startBook == BookType.GHAR) gharHomeRoute() else karobarHomeRoute(),
                 ) {
                     shellDestinations.forEach { (route, titleKey) ->
-                        composable(route) { PlaceholderScreen(title = strings[titleKey]) }
+                        if (route !in implementedGharRoutes) {
+                            composable(route) { PlaceholderScreen(title = strings[titleKey]) }
+                        }
+                    }
+                    composable(ShellRoutes.GHAR_HOME) {
+                        GharHomeScreen(
+                            state = gharState,
+                            onAddExpense = {
+                                navController.navigate(gharExpenseRoute) { launchSingleTop = true }
+                            },
+                            onAddIncome = {
+                                navController.navigate(gharIncomeRoute) { launchSingleTop = true }
+                            },
+                            onCreateEnvelope = { name, target ->
+                                gharViewModel.createEnvelope(name, target)
+                            },
+                            onFundEnvelope = { id, amount ->
+                                gharViewModel.fundEnvelope(id, amount)
+                            },
+                            onReleaseEnvelope = { id, amount ->
+                                gharViewModel.releaseEnvelope(id, amount)
+                            },
+                            onPayBill = { id, accountId ->
+                                gharViewModel.payBill(id, accountId)
+                            },
+                        )
+                    }
+                    composable(ShellRoutes.GHAR_HISAAB) {
+                        GharLedgerScreen(
+                            state = gharState,
+                            onSearch = gharViewModel::setSearch,
+                            onUpdate = { id, amount, categoryId, contactId, note, atMillis ->
+                                gharViewModel.updateOrdinary(
+                                    id,
+                                    amount,
+                                    categoryId,
+                                    contactId,
+                                    note,
+                                    atMillis,
+                                )
+                            },
+                            onDelete = gharViewModel::deleteOrdinary,
+                        )
+                    }
+                    composable(ShellRoutes.GHAR_BACHAT) {
+                        GharSavingsScreen(
+                            state = gharState,
+                            onAddBill = {
+                                navController.navigate(gharBillRoute) { launchSingleTop = true }
+                            },
+                            onAddGoal = {
+                                navController.navigate(gharSavingRoute) { launchSingleTop = true }
+                            },
+                            onFundBill = { id, amount -> gharViewModel.fundBill(id, amount) },
+                            onPayBill = { id, accountId -> gharViewModel.payBill(id, accountId) },
+                            onContributeGoal = { id, amount ->
+                                gharViewModel.contributeGoal(id, amount)
+                            },
+                            onWithdrawGoal = { id, amount ->
+                                gharViewModel.withdrawGoal(id, amount)
+                            },
+                        )
+                    }
+                    composable(gharExpenseRoute) {
+                        GharExpenseFormScreen(
+                            state = gharState,
+                            onSave = { accountId, amount, categoryId, contactId, envelopeId, note, receiptPhotoPath, atMillis ->
+                                gharViewModel.addExpense(
+                                    accountId = accountId,
+                                    amount = amount,
+                                    categoryId = categoryId,
+                                    contactId = contactId,
+                                    envelopeId = envelopeId,
+                                    note = note,
+                                    receiptPhotoPath = receiptPhotoPath,
+                                    atMillis = atMillis,
+                                )
+                            },
+                            onDone = { navController.popBackStack() },
+                        )
+                    }
+                    composable(gharIncomeRoute) {
+                        GharIncomeFormScreen(
+                            state = gharState,
+                            onSave = { accountId, amount, categoryId, contactId, note, atMillis ->
+                                gharViewModel.addIncome(
+                                    accountId = accountId,
+                                    amount = amount,
+                                    categoryId = categoryId,
+                                    contactId = contactId,
+                                    note = note,
+                                    atMillis = atMillis,
+                                )
+                            },
+                            onDone = { navController.popBackStack() },
+                        )
+                    }
+                    composable(gharBillRoute) {
+                        GharBillFormScreen(
+                            state = gharState,
+                            onSave = { name, amount, dueDate, recurrence ->
+                                gharViewModel.createBill(name, amount, dueDate, recurrence)
+                            },
+                            onDone = { navController.popBackStack() },
+                        )
+                    }
+                    composable(gharSavingRoute) {
+                        GharGoalFormScreen(
+                            state = gharState,
+                            onSave = { name, target ->
+                                gharViewModel.createGoal(name, target)
+                            },
+                            onDone = { navController.popBackStack() },
+                        )
                     }
                 }
             }
+        }
+
+        if (gharState.offerIncomeAllocation) {
+            IncomeAllocationSheet(
+                state = gharState,
+                onAllocate = gharViewModel::allocateIncome,
+                onDismiss = gharViewModel::dismissIncomeAllocation,
+            )
         }
 
         if (showSheet) {

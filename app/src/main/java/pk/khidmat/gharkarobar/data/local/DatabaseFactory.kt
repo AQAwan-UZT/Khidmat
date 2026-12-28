@@ -24,5 +24,11 @@ object DatabaseFactory {
     fun createInMemory(context: Context): AppDatabase =
         Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
+            .setQueryExecutor(DIRECT_EXECUTOR)
+            .setTransactionExecutor(DIRECT_EXECUTOR)
             .build()
+
+    // Executes Room work on the calling thread so tests can advance virtual time
+    // deterministically with test dispatchers instead of racing real executors.
+    private val DIRECT_EXECUTOR: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }
 }
