@@ -5,6 +5,8 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -282,6 +284,37 @@ class GharViewModelTest {
         assertEquals(Money(94_000), vm.state.value.home?.spendable)
         assertEquals(0L, ghar.savingsGoals().single().balancePaisa - 6_000)
     }
+
+    @Test fun `bill payment publishes explicit completion token without needing an observed busy frame`() =
+        runTest(main.dispatcher) {
+            vm.start(); advanceUntilIdle()
+            vm.createBill("Rent", Money(30_000), LocalDate.of(2026, 12, 30), BillRecurrence.ONE_TIME)
+            advanceUntilIdle()
+            val billId = vm.state.value.home!!.upcomingBills.single().reserve.id
+            val initialToken = vm.state.value.payBillCompletionToken
+            val observed = mutableListOf<GharUiState>()
+            val job = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                vm.state.filter { !it.busy }.collect { observed += it }
+            }
+
+            vm.payBill(billId, accountId)
+            advanceUntilIdle()
+
+            val finalState = vm.state.value
+            assertEquals(initialToken + 1, finalState.payBillCompletionToken)
+            assertFalse(finalState.busy)
+            assertNull(finalState.error)
+            assertTrue(finalState.home!!.upcomingBills.none { it.reserve.id == billId })
+            assertTrue(observed.isNotEmpty())
+            assertEquals(initialToken + 1, observed.last().payBillCompletionToken)
+            job.cancel()
+
+            // A failed attempt also advances the token so the dialog cannot get stuck.
+            vm.payBill(billId, accountId)
+            advanceUntilIdle()
+            assertEquals(initialToken + 2, vm.state.value.payBillCompletionToken)
+            assertEquals(UiTextKey.BILL_ALREADY_PAID, vm.state.value.error)
+        }
 
     @Test fun `consume message clears info error and undo id`() = runTest(main.dispatcher) {
         vm.start(); advanceUntilIdle()

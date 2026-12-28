@@ -48,6 +48,7 @@ data class GharUiState(
     val undoId: String? = null,
     val offerIncomeAllocation: Boolean = false,
     val busy: Boolean = false,
+    val payBillCompletionToken: Long = 0,
 )
 
 sealed interface AllocationTarget {
@@ -186,10 +187,16 @@ class GharViewModel(
             ghar.fundBill(id, amount)
         }
 
-    fun payBill(id: String, accountId: String) =
-        mutate(onSuccess = { clearMessages() }) {
-            ghar.markBillPaid(id, accountId)
-        }
+    fun payBill(id: String, accountId: String) = mutate(
+        onSuccess = { clearMessages() },
+        onComplete = {
+            _state.update {
+                it.copy(payBillCompletionToken = it.payBillCompletionToken + 1)
+            }
+        },
+    ) {
+        ghar.markBillPaid(id, accountId)
+    }
 
     fun createGoal(name: String, target: Money) =
         mutate(onSuccess = { clearMessages() }) {
@@ -275,6 +282,7 @@ class GharViewModel(
 
     private fun mutate(
         onSuccess: (String) -> Unit = {},
+        onComplete: () -> Unit = {},
         refreshAfter: Boolean = true,
         block: suspend () -> Any?,
     ) {
@@ -309,6 +317,7 @@ class GharViewModel(
                 if (error is CancellationException) throw error
                 _state.update { it.copy(error = mapError(error)) }
             }
+            onComplete()
             inFlight--
             _state.update { it.copy(busy = inFlight > 0) }
         }

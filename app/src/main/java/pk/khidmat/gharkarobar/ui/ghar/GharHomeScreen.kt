@@ -205,6 +205,7 @@ fun GharHomeScreen(
             bill = bill,
             accounts = state.accounts,
             busy = state.busy,
+            completionToken = state.payBillCompletionToken,
             onConfirm = { accountId ->
                 onPayBill(bill.reserve.id, accountId)
             },

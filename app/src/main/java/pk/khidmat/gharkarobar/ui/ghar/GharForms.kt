@@ -301,6 +301,7 @@ internal fun BillPayConfirmDialog(
     bill: BillSnapshot,
     accounts: List<pk.khidmat.gharkarobar.data.repository.AccountBalance>,
     busy: Boolean,
+    completionToken: Long,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -308,13 +309,11 @@ internal fun BillPayConfirmDialog(
     var accountId by remember {
         mutableStateOf(accounts.firstOrNull()?.account?.id)
     }
+    val initialToken = remember(bill.reserve.id) { completionToken }
     var submitted by remember(bill.reserve.id) { mutableStateOf(false) }
-    var sawBusy by remember(bill.reserve.id) { mutableStateOf(false) }
-    LaunchedEffect(busy, submitted) {
-        if (submitted && busy) sawBusy = true
-        if (submitted && sawBusy && !busy) {
+    LaunchedEffect(completionToken, submitted) {
+        if (submitted && completionToken != initialToken) {
             submitted = false
-            sawBusy = false
             onDismiss()
         }
     }
