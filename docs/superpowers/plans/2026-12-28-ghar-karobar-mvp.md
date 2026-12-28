@@ -580,7 +580,7 @@ class KarobarRepositoryTest {
 
         val summary = repo.summary(at)
         assertEquals(Money(400_000), summary.todaySales)
-        assertEquals(Money(500_000), summary.cashReceived) // cash sale 400k + payment 150k - expense? no: 400k + 150k
+        assertEquals(Money(550_000), summary.cashReceived) // cash sale 400k + payment 150k; expenses are separate
         assertEquals(Money(0), summary.outstandingUdhaar)
         assertEquals(Money(50_000), summary.advances)
         assertEquals(Money(500_000), ledger.accountBalances(BookType.KAROBAR).single().balance)
@@ -638,7 +638,7 @@ git commit -m "add Karobar customer ledger and daily summary"
 **Interfaces:**
 - Produces: `enum class UiTextKey` covering every visible label, button, error, empty state, dialog, and notification. Add keys as screens are built; never reuse a key for a different meaning.
 - Produces: `class UiStrings(val language: AppLanguage)` with `operator fun get(key: UiTextKey): String`. Missing entries throw `MissingStringException`; there is no silent English fallback.
-- Produces: `val LocalStrings = staticCompositionLocalOf<UiStrings> { error("UiStrings not provided") }` and `@Composable fun KhidmatTheme(language: AppLanguage, content: @Composable () -> Unit)`.
+- Produces: `val LocalStrings = staticCompositionLocalOf<UiStrings> { error("UiStrings not provided") }` and `@Composable fun KhidmatTheme(language: AppLanguage = AppLanguage.ENGLISH, content: @Composable () -> Unit)`. The default keeps Task 1's empty `MainActivity` compiling until Task 14 wires the saved language through.
 - Produces: `data class ModeColors(val primary: Color, val onPrimary: Color, val container: Color, val onContainer: Color)`, `val GharColors`, `val KarobarColors`, and `@Composable fun ModeTheme(book: BookType, content: @Composable () -> Unit)`.
 - Produces composables: `MoneyText(value: Money, modifier, style, color)`, `AmountField(value: String, onValueChange: (String) -> Unit, label: String, error: String?)`, `PrimaryButton(text, onClick, enabled = true, modifier)`, `SecondaryButton(...)`, `ConfirmDialog(title, message, confirmText, dismissText, onConfirm, onDismiss)`, `EmptyState(title, message, actionText, onAction)`, and `ErrorBanner(message, onRetry)`.
 - `MoneyText` always renders `Money.format()` and `TextDirection.Ltr` so `Rs` stays on the left in Urdu. `AmountField` accepts only digits, one decimal point, and at most two decimal places.
@@ -725,7 +725,7 @@ git commit -m "add tri-lingual strings, mode theme, and shared UI components"
 **Interfaces:**
 - Produces: `enum class UserMode { GHAR, KAROBAR, BOTH }`.
 - Produces: `data class AppSettings(val language: AppLanguage = AppLanguage.ENGLISH, val mode: UserMode? = null, val onboardingComplete: Boolean = false, val backupEnabled: Boolean = false, val backupAccountEmail: String? = null, val lastBackupAtEpochMillis: Long? = null, val lastBackupAttemptAtEpochMillis: Long? = null, val lastBackupReminderAtEpochMillis: Long? = null, val billRemindersEnabled: Boolean = false)`.
-- Produces: `class SettingsRepository(dataStore: DataStore<Preferences>)` with `val settings: Flow<AppSettings>` and suspend methods `completeOnboarding(language, mode)`, `setLanguage(language)`, `setMode(mode)`, `restoreUserPreferences(language, mode)` (used by successful backup restore; sets language and mode and marks onboarding complete, but never changes backup linkage or last-backup times), `enableBackup(accountEmail)`, `disableBackup()`, `recordBackupSuccess(atMillis)`, `recordBackupFailure(atMillis)`, `recordBackupReminder(atMillis)`, `setBillRemindersEnabled(enabled)`. Companion `fun create(context: Context): SettingsRepository`.
+- Produces: `class SettingsRepository(dataStore: DataStore<Preferences>)` with `val settings: Flow<AppSettings>` and suspend methods `completeOnboarding(language, mode)`, `setLanguage(language)`, `setMode(mode)`, `restoreUserPreferences(language: AppLanguage, mode: UserMode?)` (used by successful backup restore; sets language, sets mode when non-null, and marks onboarding complete, but never changes backup linkage or last-backup times), `enableBackup(accountEmail)`, `disableBackup()`, `recordBackupSuccess(atMillis)`, `recordBackupFailure(atMillis)`, `recordBackupReminder(atMillis)`, `setBillRemindersEnabled(enabled)`. Companion `fun create(context: Context): SettingsRepository`.
 - Produces: `object AesGcmBox` with `fun encrypt(key: SecretKey, plaintext: ByteArray, aad: ByteArray? = null): ByteArray` and `fun decrypt(key: SecretKey, ciphertext: ByteArray, aad: ByteArray? = null): ByteArray`. Output is `12-byte IV || ciphertext || 16-byte tag`. Wrong key, wrong AAD, or tampering throws `AEADBadTagException`.
 - Produces: `interface SecretStore { fun databasePassphrase(): CharArray; fun encryptLocal(plaintext: ByteArray): ByteArray; fun decryptLocal(ciphertext: ByteArray): ByteArray }` and `class KeystoreSecretStore(context: Context) : SecretStore`, plus `class LocalKeyUnavailableException(cause: Throwable) : Exception(cause)`.
 - Keystore rules: one non-exportable AES-256-GCM key under alias `khidmat.local.v1`; generate a random 32-byte database passphrase once, Base64-encode it, encrypt with that key, and store only the ciphertext in app-private `SharedPreferences("khidmat_secrets")`. Never store the plaintext passphrase. If the key is missing/invalidated and the encrypted passphrase exists, throw `LocalKeyUnavailableException`; never generate a new passphrase over existing data.
@@ -854,7 +854,7 @@ class DateRangesTest {
     }
 
     @Test fun `week starts monday in karachi`() {
-        val range = DateRanges.week(Instant.parse("2026-12-27T18:50:00Z").toEpochMilli()) // Mon 23:50 PKT
+        val range = DateRanges.week(Instant.parse("2026-12-27T19:10:00Z").toEpochMilli()) // Mon 00:10 PKT
         assertEquals(Instant.parse("2026-12-27T19:00:00Z").toEpochMilli(), range.fromInclusive)
         assertEquals(Instant.parse("2027-01-03T19:00:00Z").toEpochMilli(), range.toExclusive)
     }
@@ -1016,7 +1016,7 @@ class CompleteOnboardingTest {
         assertEquals(Money(50_000), ledger.accountBalances(BookType.KAROBAR).single().balance)
         val goals = db.reserveDao().getByBook(BookType.GHAR).filter { it.kind == ReserveKind.SAVINGS_GOAL }
         assertEquals(listOf("Eid"), goals.map { it.name })
-        assertEquals(2_000_000L, goals.single().targetPaisa)
+        assertEquals(20_000L, goals.single().targetPaisa)
     }
 
     @Test fun `repeated completion does not duplicate default accounts`() = runTest {
@@ -1024,7 +1024,7 @@ class CompleteOnboardingTest {
         complete(draft)
         complete(draft)
         assertEquals(1, ledger.accountBalances(BookType.GHAR).size)
-        assertEquals(1, ledger.accountBalances(BookType.KAROBAR).size)
+        assertEquals(0, ledger.accountBalances(BookType.KAROBAR).size)
         assertTrue(db.reserveDao().getByBook(BookType.GHAR).none { it.kind == ReserveKind.SAVINGS_GOAL })
     }
 
@@ -1410,7 +1410,6 @@ git commit -m "add Karobar customers, udhaar ledger, payments, and reminder shar
 
 **Interfaces:**
 - Produces: `enum class TransferDirection { KAROBAR_TO_GHAR, GHAR_TO_KAROBAR }`.
-- Produces: `data class CrossBookTransferUiState(val loading: Boolean = true, val gharAccounts: List<AccountBalance> = emptyList(), val karobarAccounts: List<AccountBalance> = emptyList(), val error: UiTextKey? = null, val info: UiTextKey? = null)`.
 - Produces: `data class TransferEditor(val groupId: String, val direction: TransferDirection, val amount: Money, val note: String?)`.
 - Produces: `data class CrossBookTransferUiState(val loading: Boolean = true, val gharAccounts: List<AccountBalance> = emptyList(), val karobarAccounts: List<AccountBalance> = emptyList(), val editing: TransferEditor? = null, val error: UiTextKey? = null, val info: UiTextKey? = null)`.
 - Produces: `class CrossBookTransferViewModel(ledger: LedgerRepository, clock: Clock = Clock.system(KARACHI)) : ViewModel()` with `state`, `fun load()`, `fun transfer(direction, fromAccountId, toAccountId, amount, note, atMillis = clock.millis())`, `fun beginEdit(editor: TransferEditor)`, `fun updateEditing(amount, note)`, `fun deleteEditing()`, `fun cancelEdit()`, `fun consumeMessage()`. The ViewModel validates direction against the accounts' books, calls `ledger.recordCrossBookTransfer`, reloads account balances on success, and maps `InsufficientAccountBalanceException → NOT_ENOUGH_IN_ACCOUNT` and `InvalidAmountException → INVALID_AMOUNT`. `updateEditing` calls `ledger.updateTransfer(groupId, amount, note)` and `deleteEditing` calls `ledger.deleteTransfer(groupId)`; both reload balances, clear `editing` on success, and never write a one-sided change.
@@ -1489,8 +1488,8 @@ class CrossBookTransferViewModelTest {
         vm.beginEdit(TransferEditor(groupId, TransferDirection.KAROBAR_TO_GHAR, Money(20_000), "Ghar ke liye"))
         vm.updateEditing(Money(25_000), "Updated")
         advanceUntilIdle()
-        assertEquals(Money(75_000), ledger.accountBalances(BookType.GHAR).single().balance)
-        assertEquals(Money(75_000), ledger.accountBalances(BookType.KAROBAR).single().balance)
+        assertEquals(Money(125_000), ledger.accountBalances(BookType.GHAR).single().balance)
+        assertEquals(Money(25_000), ledger.accountBalances(BookType.KAROBAR).single().balance)
         assertEquals(setOf(25_000L), (ledger.transactions(BookType.GHAR) + ledger.transactions(BookType.KAROBAR)).map { it.amountPaisa }.toSet())
 
         vm.beginEdit(TransferEditor(groupId, TransferDirection.KAROBAR_TO_GHAR, Money(25_000), "Updated"))
@@ -1701,7 +1700,7 @@ git commit -m "add language, mode, category, family, and privacy screens"
 - Produces: `object BackupCodec` with `fun encode(snapshot: BackupSnapshot): ByteArray` and `fun decode(bytes: ByteArray): BackupSnapshot`.
   - ZIP entries are exactly `manifest.json`, `data.json`, and `photos/<name>`.
   - `data.json` is UTF-8 JSON of `BackupPayload`; `manifest.json` is UTF-8 JSON of `BackupManifest`. `dataSha256` is lowercase hex SHA-256 of the exact `data.json` bytes; each photo's SHA-256 covers its exact bytes.
-  - Only schema version 1 is accepted. Reject missing/duplicate entries, names containing `/`, `\`, or `..`, photos larger than 20 MB, archives larger than 200 MB uncompressed, photo count mismatch, size/hash mismatch, unsupported versions, malformed JSON, or a payload referencing a photo that is not listed. Every rejection throws a `BackupException`; never return a partially decoded snapshot.
+  - Only schema version 1 is accepted. ZIP entries must be exactly `manifest.json`, `data.json`, or `photos/<photoName>`. Reject missing/duplicate entries, photo names containing `/`, `\`, or `..`, photos larger than 20 MB, archives larger than 200 MB uncompressed, photo count mismatch, size/hash mismatch, unsupported versions, malformed JSON, or a payload referencing a photo that is not listed. Every rejection throws a `BackupException`; never return a partially decoded snapshot.
   - `encode` uses `ZipOutputStream` with deterministic entry order (manifest, data, photos sorted by name); `decode` reads fully into memory and validates before returning.
 - Produces: `object ManualBackupCipher` with `fun encrypt(archive: ByteArray, password: CharArray): ByteArray` and `fun decrypt(file: ByteArray, password: CharArray): ByteArray`.
   - Password must be at least 8 characters, else `WeakBackupPasswordException`.
@@ -1711,7 +1710,7 @@ git commit -m "add language, mode, category, family, and privacy screens"
   - `suspend fun exportSnapshot(): BackupSnapshot` — reads all six tables, maps `receiptPhotoPath` to `receiptPhotoName`, embeds existing photo bytes, rejects missing referenced photo files with `InvalidBackupException` so a backup is never silently incomplete, and reads current language/mode.
   - `suspend fun exportArchive(): ByteArray` — `BackupCodec.encode(exportSnapshot())`.
   - `suspend fun exportEncrypted(password: CharArray): ByteArray` — `ManualBackupCipher.encrypt(exportArchive(), password)`.
-  - `suspend fun restoreArchive(bytes: ByteArray)` — decode and validate first; write an encrypted pre-restore safety snapshot; stage photos; replace all tables in one `db.withTransaction`; apply only restored language/mode with `settings.restoreUserPreferences`; commit; then return.
+  - `suspend fun restoreArchive(bytes: ByteArray)` — decode and validate first; write an encrypted pre-restore safety snapshot; stage photos; replace all tables in one `db.withTransaction` and commit; then apply only restored language/mode with `settings.restoreUserPreferences`. If applying preferences fails after the DB commit, keep the restored ledger and report the failure.
   - `suspend fun restoreEncrypted(file: ByteArray, password: CharArray)` — decrypt/validate first, then `restoreArchive`.
   - `fun safetySnapshotFiles(): List<File>` — newest first from `filesDir/safety/pre-restore-*.gksafety`. Keep the newest 3.
 - Restore atomicity rules:
@@ -1765,7 +1764,7 @@ class ManualBackupCipherTest {
 - [ ] **Step 2: Write the failing codec and repository tests**
 
 `BackupCodecTest` must prove:
-- `decode(encode(snapshot)) == snapshot` for a payload with one account, one transaction with a photo name, preferences, and a photo.
+- decoding an encoded snapshot preserves every payload field and every photo's bytes (compare the `BackupPayload` directly and photo bytes with `assertArrayEquals`; do not rely on data-class `Map<String, ByteArray>` equality) for a payload with one account, one transaction with a photo name, preferences, and a photo.
 - flipping a byte inside `data.json` while leaving the ZIP readable or using a zip with a mismatched `dataSha256` throws `InvalidBackupException`.
 - truncated bytes, a manifest listing an extra photo, a photo whose bytes do not match its hash, and a `../evil` name all throw `BackupException`.
 
@@ -1956,7 +1955,7 @@ git commit -m "add Google Drive backup core and daily auto-backup worker"
   - `const val FIRST_PROMPT_ENTRIES = 3`, `REMINDER_AFTER_MILLIS = 7 days`, `REMINDER_COOLDOWN_MILLIS = 24 hours`.
   - `fun kind(settings: AppSettings, nowMillis: Long, totalEntries: Int): BackupNudgeKind?` — `FIRST_BACKUP` when backup is disabled, `totalEntries >= 3`, and `lastBackupReminderAtEpochMillis == null`; otherwise `REMINDER` when backup is enabled with a stored email, the last success is missing/older than 7 days, or the last attempt is newer than the last success, and the last reminder is null or at least 24 hours ago; otherwise null.
   - Dismissing `FIRST_BACKUP` calls `recordBackupReminder(nowMillis)` as a one-time marker so the first prompt does not return. Dismissing `REMINDER` also records the reminder time, so the card appears at most once per day.
-- Produces: `object BackupAgeText { fun labelKey(lastBackupAtMillis: Long?, nowMillis: Long): UiTextKey }` — `BACKUP_NEVER` when null, `BACKUP_LAST_TODAY` on the same `Asia/Karachi` calendar day, otherwise `BACKUP_LAST_DAYS_AGO` with the whole-day difference; used by the backup screen and reminder card.
+- Produces: `object BackupAgeText { fun labelKey(lastBackupAtMillis: Long?, nowMillis: Long): UiTextKey; fun daysAgo(lastBackupAtMillis: Long?, nowMillis: Long): Long }` — `labelKey` returns `BACKUP_NEVER` when null, `BACKUP_LAST_TODAY` on the same `Asia/Karachi` calendar day, otherwise `BACKUP_LAST_DAYS_AGO`; `daysAgo` returns the whole `Asia/Karachi` calendar-day difference (0 on the same day). The UI shows the returned count with the `BACKUP_LAST_DAYS_AGO` template, so the age helper is used by the backup screen and reminder card.
 - Produces: `class BackupNudgeViewModel(settings, ledger, clock) : ViewModel()` with `state: StateFlow<BackupNudgeKind?>`, `fun start()`, `fun refresh()`, `fun dismiss()`. `start()` collects settings and refreshes on each settings change; `refresh()` counts `ledger.transactionCount(GHAR) + ledger.transactionCount(KAROBAR)` and recomputes the kind off the main thread; `dismiss()` calls `settings.recordBackupReminder(clock.millis())` and clears state.
 - Produces: `@Composable fun BackupNudgeCard(kind: BackupNudgeKind, lastBackupAtEpochMillis: Long?, nowMillis: Long, onOpenBackup, onDismiss)`.
   - `FIRST_BACKUP`: title “Apna hisaab mehfooz karein”, body “Phone kho jaye to bhi wapas mile.”, primary “Google Drive se backup karein” (opens the Backup screen; it does not start Google auth itself), secondary “Abhi nahi”.
@@ -1973,7 +1972,7 @@ git commit -m "add Google Drive backup core and daily auto-backup worker"
 
 Use the Task 16 helpers plus `FakeBackupScheduler` (records schedule/cancel) and `FakeGoogleAuth` (its `silent` throws `DriveAuthRequiredException` unless configured). Pass `ioDispatcher = main.dispatcher`.
 
-`BackupNudgePolicyTest` must prove: fewer than 3 entries → null; 3 entries with backup off and no reminder marker → `FIRST_BACKUP`; after `recordBackupReminder` → null; backup on with last success 6 days old → null; 8 days old → `REMINDER`; a failed attempt newer than the last success → `REMINDER`; reminder recorded less than 24 hours ago → null. Also prove `BackupAgeText` returns `BACKUP_LAST_TODAY` on the same Karachi day and `BACKUP_LAST_DAYS_AGO` with the right count across a day boundary.
+`BackupNudgePolicyTest` must prove: fewer than 3 entries → null; 3 entries with backup off and no reminder marker → `FIRST_BACKUP`; after `recordBackupReminder` → null; backup on with last success 6 days old → null; 8 days old → `REMINDER`; a failed attempt newer than the last success → `REMINDER`; reminder recorded less than 24 hours ago → null. Also prove `BackupAgeText.labelKey` returns `BACKUP_LAST_TODAY` on the same Karachi day and `BACKUP_LAST_DAYS_AGO` across a day boundary, and `BackupAgeText.daysAgo` returns the right whole-day count.
 
 ```kotlin
 @RunWith(RobolectricTestRunner::class)
