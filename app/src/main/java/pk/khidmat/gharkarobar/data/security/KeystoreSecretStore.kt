@@ -1,4 +1,4 @@
-﻿package pk.khidmat.gharkarobar.data.security
+package pk.khidmat.gharkarobar.data.security
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -17,8 +17,8 @@ class KeystoreSecretStore(
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    override fun databasePassphrase(): CharArray {
-        return try {
+    override fun databasePassphrase(): CharArray = synchronized(LOCK) {
+        try {
             val key = getOrCreateLocalKey()
             val encoded = prefs.getString(KEY_DB_PASSPHRASE, null)
             val bytes = if (encoded == null) {
@@ -42,8 +42,8 @@ class KeystoreSecretStore(
         }
     }
 
-    override fun encryptLocal(plaintext: ByteArray): ByteArray {
-        return try {
+    override fun encryptLocal(plaintext: ByteArray): ByteArray = synchronized(LOCK) {
+        try {
             val key = getOrCreateLocalKey()
             val encrypted = AesGcmBox.encrypt(key, plaintext)
             encodeBlob(encrypted).toByteArray(Charsets.UTF_8)
@@ -54,8 +54,8 @@ class KeystoreSecretStore(
         }
     }
 
-    override fun decryptLocal(ciphertext: ByteArray): ByteArray {
-        return try {
+    override fun decryptLocal(ciphertext: ByteArray): ByteArray = synchronized(LOCK) {
+        try {
             val key = getExistingLocalKey() ?: throw LocalKeyUnavailableException(
                 IllegalStateException("Local keystore key is missing")
             )
@@ -143,5 +143,6 @@ class KeystoreSecretStore(
         private const val FORMAT_VERSION: Byte = 1
         private const val PASSPHRASE_BYTES = 32
         private const val KEY_SIZE_BITS = 256
+        private val LOCK = Any()
     }
 }
