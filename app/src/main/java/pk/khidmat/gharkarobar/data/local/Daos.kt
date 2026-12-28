@@ -3,6 +3,7 @@ package pk.khidmat.gharkarobar.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import pk.khidmat.gharkarobar.domain.model.BookType
 
 @Dao
@@ -63,6 +64,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE transferGroupId = :groupId")
     suspend fun getByTransferGroup(groupId: String): List<LedgerTransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE reserveId = :reserveId")
+    suspend fun getByReserveId(reserveId: String): List<LedgerTransactionEntity>
+
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: String)
 
@@ -73,6 +77,8 @@ interface TransactionDao {
 @Dao
 interface ReserveDao {
     @Insert suspend fun insert(reserve: ReserveEntity)
+
+    @Update suspend fun update(reserve: ReserveEntity)
 
     @Query("SELECT * FROM reserves WHERE id = :id")
     suspend fun getById(id: String): ReserveEntity?
@@ -96,6 +102,9 @@ interface ReserveMovementDao {
 
     @Query("SELECT * FROM reserve_movements")
     suspend fun getAll(): List<ReserveMovementEntity>
+
+    @Query("SELECT * FROM reserve_movements WHERE reserveId = :reserveId")
+    suspend fun getByReserveId(reserveId: String): List<ReserveMovementEntity>
 
     @Query("DELETE FROM reserve_movements")
     suspend fun deleteAll()

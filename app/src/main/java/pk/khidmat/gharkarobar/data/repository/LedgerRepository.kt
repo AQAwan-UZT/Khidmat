@@ -11,6 +11,7 @@ import pk.khidmat.gharkarobar.domain.model.AccountKind
 import pk.khidmat.gharkarobar.domain.model.BookType
 import pk.khidmat.gharkarobar.domain.model.InsufficientAccountBalanceException
 import pk.khidmat.gharkarobar.domain.model.InvalidAmountException
+import pk.khidmat.gharkarobar.domain.model.LinkedEntryEditException
 import pk.khidmat.gharkarobar.domain.model.TxnKind
 import pk.khidmat.gharkarobar.domain.money.Money
 
@@ -73,6 +74,7 @@ class LedgerRepository(
         note: String? = null,
         receiptPhotoPath: String? = null,
         atMillis: Long = clock.millis(),
+        reserveId: String? = null,
     ): String = recordSimple(
         book = book,
         accountId = accountId,
@@ -83,6 +85,7 @@ class LedgerRepository(
         note = note,
         receiptPhotoPath = receiptPhotoPath,
         atMillis = atMillis,
+        reserveId = reserveId,
     )
 
     suspend fun recordTransfer(
@@ -209,6 +212,7 @@ class LedgerRepository(
     suspend fun deleteTransaction(id: String) {
         db.withTransaction {
             val txn = db.transactionDao().getById(id) ?: throw NoSuchElementException("Transaction not found: $id")
+            if (txn.reserveId != null) throw LinkedEntryEditException()
             val groupId = txn.transferGroupId
             if (groupId != null) {
                 val rows = db.transactionDao().getByTransferGroup(groupId)
@@ -243,6 +247,7 @@ class LedgerRepository(
         note: String? = null,
         receiptPhotoPath: String? = null,
         atMillis: Long,
+        reserveId: String? = null,
     ): String {
         requirePositive(amount)
         return db.withTransaction {
@@ -261,6 +266,7 @@ class LedgerRepository(
                     note = note,
                     occurredAtEpochMillis = atMillis,
                     receiptPhotoPath = receiptPhotoPath,
+                    reserveId = reserveId,
                 )
             )
             id
