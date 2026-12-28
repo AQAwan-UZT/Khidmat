@@ -25,6 +25,8 @@ interface AccountDao {
 interface ContactDao {
     @Insert suspend fun insert(contact: ContactEntity)
 
+    @Update suspend fun update(contact: ContactEntity)
+
     @Query("SELECT * FROM contacts WHERE id = :id")
     suspend fun getById(id: String): ContactEntity?
 
@@ -42,11 +44,16 @@ interface ContactDao {
 interface CategoryDao {
     @Insert suspend fun insert(category: CategoryEntity)
 
+    @Update suspend fun update(category: CategoryEntity)
+
     @Query("SELECT * FROM categories WHERE id = :id")
     suspend fun getById(id: String): CategoryEntity?
 
     @Query("SELECT * FROM categories")
     suspend fun getAll(): List<CategoryEntity>
+
+    @Query("SELECT * FROM categories WHERE book = :book")
+    suspend fun getByBook(book: BookType): List<CategoryEntity>
 
     @Query("DELETE FROM categories")
     suspend fun deleteAll()
@@ -55,6 +62,8 @@ interface CategoryDao {
 @Dao
 interface TransactionDao {
     @Insert suspend fun insert(transaction: LedgerTransactionEntity)
+
+    @Update suspend fun update(transaction: LedgerTransactionEntity)
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getById(id: String): LedgerTransactionEntity?
@@ -73,6 +82,9 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE reserveId = :reserveId")
     suspend fun getByReserveId(reserveId: String): List<LedgerTransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE categoryId = :categoryId LIMIT 1")
+    suspend fun firstByCategoryId(categoryId: String): LedgerTransactionEntity?
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: String)

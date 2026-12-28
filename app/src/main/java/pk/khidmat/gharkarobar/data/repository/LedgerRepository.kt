@@ -213,13 +213,70 @@ class LedgerRepository(
         db.withTransaction {
             val txn = db.transactionDao().getById(id) ?: throw NoSuchElementException("Transaction not found: $id")
             if (txn.reserveId != null) throw LinkedEntryEditException()
-            val groupId = txn.transferGroupId
-            if (groupId != null) {
-                val rows = db.transactionDao().getByTransferGroup(groupId)
-                rows.forEach { db.transactionDao().deleteById(it.id) }
-            } else {
-                db.transactionDao().deleteById(id)
+            if (txn.transferGroupId != null) throw LinkedEntryEditException()
+            if (txn.kind.isCustomerLedgerKind()) throw LinkedEntryEditException()
+            db.transactionDao().deleteById(id)
+        }
+    }
+
+    suspend fun transaction(id: String): LedgerTransactionEntity? = db.transactionDao().getById(id)
+
+    suspend fun transactions(
+        book: BookType,
+        fromMillis: Long? = null,
+        toMillis: Long? = null,
+        search: String? = null,
+        categoryId: String? = null,
+        contactId: String? = null,
+        kind: TxnKind? = null,
+    ): List<LedgerTransactionEntity> {
+        val q = search?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
+        val categories = db.categoryDao().getByBook(book).associateBy { it.id }
+        val contacts = db.contactDao().getAll().filter { it.book == book }.associateBy { it.id }
+        return db.transactionDao().getByBook(book)
+            .asSequence()
+            .filter { fromMillis == null || it.occurredAtEpochMillis >= fromMillis }
+            .filter { toMillis == null || it.occurredAtEpochMillis <= toMillis }
+            .filter { categoryId == null || it.categoryId == categoryId }
+            .filter { contactId == null || it.contactId == contactId }
+            .filter { kind == null || it.kind == kind }
+            .filter { txn ->
+                if (q == null) return@filter true
+                val note = txn.note?.lowercase().orEmpty()
+                val categoryName = txn.categoryId?.let { categories[it]?.name }?.lowercase().orEmpty()
+                val contactName = txn.contactId?.let { contacts[it]?.name }?.lowercase().orEmpty()
+                note.contains(q) || categoryName.contains(q) || contactName.contains(q)
             }
+            .sortedWith(compareByDescending<LedgerTransactionEntity> { it.occurredAtEpochMillis }.thenByDescending { it.id })
+            .toList()
+    }
+
+    suspend fun updateOrdinaryTransaction(
+        id: String,
+        amount: Money,
+        categoryId: String?,
+        contactId: String?,
+        note: String?,
+        atMillis: Long,
+    ) {
+        requirePositive(amount)
+        db.withTransaction {
+            val existing = db.transactionDao().getById(id) ?: throw NoSuchElementException("Transaction not found: $id")
+            if (existing.kind != TxnKind.INCOME && existing.kind != TxnKind.EXPENSE) {
+                throw LinkedEntryEditException()
+            }
+            if (existing.reserveId != null || existing.transferGroupId != null) {
+                throw LinkedEntryEditException()
+            }
+            db.transactionDao().update(
+                existing.copy(
+                    amountPaisa = amount.paisa,
+                    categoryId = categoryId,
+                    contactId = contactId,
+                    note = note,
+                    occurredAtEpochMillis = atMillis,
+                )
+            )
         }
     }
 
@@ -311,4 +368,10 @@ class LedgerRepository(
 
     private fun LedgerTransactionEntity.isOutTransfer(): Boolean =
         kind == TxnKind.TRANSFER_OUT || kind == TxnKind.CROSS_BOOK_OUT
+
+    private fun TxnKind.isCustomerLedgerKind(): Boolean =
+        this == TxnKind.SALE_CASH ||
+            this == TxnKind.SALE_CREDIT ||
+            this == TxnKind.PAYMENT_RECEIVED ||
+            this == TxnKind.CUSTOMER_OPENING_BALANCE
 }
