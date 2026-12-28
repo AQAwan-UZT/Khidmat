@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import pk.khidmat.gharkarobar.domain.model.BookType
+import pk.khidmat.gharkarobar.domain.model.ContactKind
 
 @Dao
 interface AccountDao {
@@ -29,6 +30,9 @@ interface ContactDao {
 
     @Query("SELECT * FROM contacts")
     suspend fun getAll(): List<ContactEntity>
+
+    @Query("SELECT * FROM contacts WHERE book = :book AND kind = :kind")
+    suspend fun getByBookAndKind(book: BookType, kind: ContactKind): List<ContactEntity>
 
     @Query("DELETE FROM contacts")
     suspend fun deleteAll()
@@ -60,6 +64,9 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE book = :book")
     suspend fun getByBook(book: BookType): List<LedgerTransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE book = :book AND contactId = :contactId")
+    suspend fun getByBookAndContact(book: BookType, contactId: String): List<LedgerTransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE transferGroupId = :groupId")
     suspend fun getByTransferGroup(groupId: String): List<LedgerTransactionEntity>
