@@ -4,11 +4,21 @@ import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import pk.khidmat.gharkarobar.data.backup.BackupRepository
+import pk.khidmat.gharkarobar.data.drive.BackupScheduler
+import pk.khidmat.gharkarobar.data.drive.DriveAutoBackupCoordinator
+import pk.khidmat.gharkarobar.data.drive.DriveBackupRepository
+import pk.khidmat.gharkarobar.data.drive.DriveBackupStore
+import pk.khidmat.gharkarobar.data.drive.GoogleDriveApiStore
+import pk.khidmat.gharkarobar.data.drive.GoogleDriveAuth
+import pk.khidmat.gharkarobar.data.drive.PlayServicesGoogleDriveAuth
+import pk.khidmat.gharkarobar.data.drive.WorkManagerBackupScheduler
 import pk.khidmat.gharkarobar.data.local.AppDatabase
 import pk.khidmat.gharkarobar.data.local.DatabaseFactory
 import pk.khidmat.gharkarobar.data.prefs.SettingsRepository
@@ -35,6 +45,11 @@ class AppContainer(context: Context) {
     val taxonomy: TaxonomyRepository
     val reports: ReportRepository
     val backup: BackupRepository
+    val googleDriveAuth: GoogleDriveAuth
+    val googleDriveStore: DriveBackupStore
+    val driveBackup: DriveBackupRepository
+    val autoBackup: DriveAutoBackupCoordinator
+    val backupScheduler: BackupScheduler
 
     init {
         val passphrase = secretStore.databasePassphrase()
@@ -56,8 +71,22 @@ class AppContainer(context: Context) {
             secretStore = secretStore,
             filesDir = appContext.filesDir,
         )
+        googleDriveAuth = PlayServicesGoogleDriveAuth(appContext)
+        googleDriveStore = GoogleDriveApiStore()
+        driveBackup = DriveBackupRepository(
+            settings = settings,
+            backup = backup,
+            store = googleDriveStore,
+        )
+        autoBackup = DriveAutoBackupCoordinator(
+            settings = settings,
+            drive = driveBackup,
+            auth = googleDriveAuth,
+        )
+        backupScheduler = WorkManagerBackupScheduler(appContext)
 
         ensureDefaultsAsync()
+        scheduleBackupIfEnabledAsync()
     }
 
     fun ensureDefaultsAsync() {
@@ -65,6 +94,20 @@ class AppContainer(context: Context) {
         appScope.launch {
             runCatching { taxonomy.ensureDefaults() }
                 .onFailure { Log.w(TAG, "Default taxonomy setup failed", it) }
+        }
+    }
+
+    private fun scheduleBackupIfEnabledAsync() {
+        appScope.launch {
+            try {
+                if (settings.settings.first().backupEnabled) {
+                    backupScheduler.schedule()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Backup schedule check failed", e)
+            }
         }
     }
 
