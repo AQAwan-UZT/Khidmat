@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-28  
 **Workspace:** `E:\Khidmat`  
-**Current stage:** MVP implementation in progress (subagent-driven; Tasks 1–10 complete, Tasks 11–20 remaining)
+**Current stage:** MVP implementation in progress (subagent-driven; Tasks 1–11 complete, Tasks 12–20 remaining)
 
 ## Status at a glance
 
@@ -12,7 +12,7 @@
 | Backup design | Approved: Google Drive auto-backup primary, manual encrypted fallback |
 | App PIN recovery | Approved: linked Google account or Android device credential |
 | Implementation plan | Approved (20 tasks) |
-| App code | In progress — Tasks 1–10 complete (scaffold through shell/onboarding); next is Task 11 Ghar workspace |
+| App code | In progress — Tasks 1–11 complete (scaffold through Ghar workspace); next is Task 12 Karobar workspace |
 | Git repository | Initialized on branch `ghar-karobar-mvp` |
 | Execution method | Subagent-driven development |
 
@@ -76,10 +76,11 @@
 - **2026-12-28:** Task 2 complete: Room ledger schema, entities, converters, DAOs, database, and database factory.
 - **2026-12-28:** Tasks 3–9 complete: money calculators, ledger transfers, Ghar and Karobar repositories, typed trilingual UI strings/components, settings/Keystore secret store, taxonomy/search/monthly reports.
 - **2026-12-28:** Task 10 complete: app container, onboarding, two-book shell; fix round corrected action routes, onboarding progress label, and restored existing Urdu copy.
+- **2026-12-28:** Task 11 complete: Ghar home/Hisaab/Bachat screens, forms, income allocation, undo, bill confirmation, receipt photo; fix round moved thumbnail decode off main thread with downsampling and added explicit bill-pay completion signal.
 
 ## Next steps
 
-1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–10 are complete, start at Task 11 (Ghar workspace).
+1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–11 are complete, start at Task 12 (Karobar workspace).
 2. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`.
 3. After all tasks, run the final whole-branch review and finish the branch.
 
