@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import pk.khidmat.gharkarobar.data.local.AppDatabase
 import pk.khidmat.gharkarobar.data.local.DatabaseFactory
+import pk.khidmat.gharkarobar.data.reminders.BillReminderScheduler
 import pk.khidmat.gharkarobar.data.repository.GharRepository
 import pk.khidmat.gharkarobar.data.repository.LedgerRepository
 import pk.khidmat.gharkarobar.data.repository.TaxonomyRepository
@@ -92,6 +93,23 @@ class GharViewModelTest {
         assertEquals(Money(0), vm.state.value.home?.spendable)
         assertEquals(LocalDate.of(2026, 2, 28).toEpochDay(), db.reserveDao().getById(billId)!!.dueDateEpochDay)
         assertNull(vm.state.value.error)
+    }
+
+    @Test fun `bill create and pay reschedule reminders even if scheduler fails`() = runTest(main.dispatcher) {
+        val scheduler = ThrowingBillReminderScheduler()
+        val vmWithReminders = GharViewModel(ledger, ghar, taxonomy, fixedClock, scheduler)
+        vmWithReminders.start(); advanceUntilIdle()
+
+        vmWithReminders.createBill("Bijli", Money(10_000), LocalDate.of(2026, 12, 30), BillRecurrence.ONE_TIME)
+        advanceUntilIdle()
+        assertEquals(1, scheduler.calls)
+        assertNull(vmWithReminders.state.value.error)
+        val billId = vmWithReminders.state.value.home!!.upcomingBills.single().reserve.id
+
+        vmWithReminders.payBill(billId, accountId)
+        advanceUntilIdle()
+        assertEquals(2, scheduler.calls)
+        assertNull(vmWithReminders.state.value.error)
     }
 
     @Test fun `undo removes the just added ordinary expense and restores kharch`() = runTest(main.dispatcher) {
@@ -326,5 +344,15 @@ class GharViewModelTest {
         assertNull(vm.state.value.undoId)
         assertNull(vm.state.value.error)
         assertNull(vm.state.value.info)
+    }
+}
+
+private class ThrowingBillReminderScheduler : BillReminderScheduler {
+    var calls: Int = 0
+        private set
+
+    override suspend fun rescheduleAll() {
+        calls++
+        throw IllegalStateException("scheduler failed")
     }
 }

@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import pk.khidmat.gharkarobar.data.local.CategoryEntity
 import pk.khidmat.gharkarobar.data.local.ContactEntity
 import pk.khidmat.gharkarobar.data.prefs.SettingsRepository
+import pk.khidmat.gharkarobar.data.reminders.BillReminderScheduler
 import pk.khidmat.gharkarobar.data.repository.AccountBalance
 import pk.khidmat.gharkarobar.data.repository.LedgerRepository
 import pk.khidmat.gharkarobar.data.repository.TaxonomyRepository
@@ -51,6 +52,7 @@ class MoreViewModel(
     private val settings: SettingsRepository,
     private val taxonomy: TaxonomyRepository,
     private val ledger: LedgerRepository,
+    private val reminders: BillReminderScheduler? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MoreUiState())
@@ -117,6 +119,35 @@ class MoreViewModel(
 
     fun setMode(mode: UserMode) = writeSettings {
         settings.setMode(mode)
+    }
+
+    fun setBillRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(ioDispatcher) {
+                    settings.setBillRemindersEnabled(enabled)
+                    try {
+                        reminders?.rescheduleAll()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        // The preference is saved; a scheduling hiccup must not undo it.
+                    }
+                }
+            }
+            result.onSuccess {
+                _state.update { current -> current.copy(error = null) }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                _state.update { it.copy(error = mapError(error), info = null) }
+            }
+        }
+    }
+
+    fun showNotificationPermissionNeeded() {
+        _state.update {
+            it.copy(error = UiTextKey.NOTIFICATION_PERMISSION_NEEDED, info = null)
+        }
     }
 
     fun addAccount(book: BookType, name: String, kind: AccountKind, openingBalance: Money) =

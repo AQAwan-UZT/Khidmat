@@ -1,5 +1,10 @@
 package pk.khidmat.gharkarobar.ui.more
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,12 +26,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import pk.khidmat.gharkarobar.domain.model.AppLanguage
 import pk.khidmat.gharkarobar.domain.model.BookType
 import pk.khidmat.gharkarobar.domain.model.UserMode
@@ -49,8 +57,20 @@ fun MoreScreen(
     onOpenAppPin: () -> Unit = {},
     onLockNow: () -> Unit = {},
     pinEnabled: Boolean = false,
+    onSetBillRemindersEnabled: (Boolean) -> Unit = {},
+    onNotificationPermissionDenied: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onSetBillRemindersEnabled(true)
+        } else {
+            onNotificationPermissionDenied()
+        }
+    }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -99,6 +119,46 @@ fun MoreScreen(
                     text = strings[UiTextKey.MODE_DATA_NOTE],
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+
+            MoreSection(title = strings[UiTextKey.REMINDERS]) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings[UiTextKey.BILL_REMINDERS],
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = strings[UiTextKey.BILL_REMINDERS_HELP],
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Switch(
+                        checked = state.settings.billRemindersEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) {
+                                onSetBillRemindersEnabled(false)
+                            } else {
+                                val notificationsAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                if (notificationsAllowed) {
+                                    onSetBillRemindersEnabled(true)
+                                } else {
+                                    notificationPermissionLauncher.launch(
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
             }
 
             MoreSection(title = null) {

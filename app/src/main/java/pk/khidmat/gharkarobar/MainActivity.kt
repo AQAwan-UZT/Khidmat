@@ -1,6 +1,7 @@
 ﻿package pk.khidmat.gharkarobar
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
@@ -22,8 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import pk.khidmat.gharkarobar.data.security.LocalKeyUnavailableException
 import pk.khidmat.gharkarobar.domain.model.UserMode
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
@@ -56,6 +60,17 @@ class MainActivity : FragmentActivity() {
         val app = application as KhidmatApp
         val containerResult = runCatching { app.container }
         containerReady = containerResult.isSuccess
+        containerResult.getOrNull()?.let { container ->
+            lifecycleScope.launch {
+                try {
+                    container.billReminderScheduler.rescheduleAll()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w(TAG, "Bill reminder reschedule failed", error)
+                }
+            }
+        }
 
         setContent {
             val container = containerResult.getOrNull()
@@ -122,6 +137,10 @@ class MainActivity : FragmentActivity() {
         if (containerReady) {
             appLockViewModel.onAppBackgrounded(System.currentTimeMillis())
         }
+    }
+
+    private companion object {
+        const val TAG = "MainActivity"
     }
 }
 

@@ -24,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import pk.khidmat.gharkarobar.data.local.AppDatabase
 import pk.khidmat.gharkarobar.data.local.DatabaseFactory
 import pk.khidmat.gharkarobar.data.prefs.SettingsRepository
+import pk.khidmat.gharkarobar.data.reminders.BillReminderScheduler
 import pk.khidmat.gharkarobar.data.repository.LedgerRepository
 import pk.khidmat.gharkarobar.data.repository.TaxonomyRepository
 import pk.khidmat.gharkarobar.domain.model.AccountKind
@@ -213,6 +214,15 @@ class MoreViewModelTest {
         assertNull(vm.state.value.info)
     }
 
+    @Test fun `enabling bill reminders persists and reschedules`() = runTest(main.dispatcher) {
+        val scheduler = FakeBillReminderScheduler()
+        val vm = MoreViewModel(settings, taxonomy, LedgerRepository(db), scheduler)
+        vm.start(); advanceUntilIdle()
+        vm.setBillRemindersEnabled(true); advanceUntilIdle()
+        assertTrue(settings.settings.first().billRemindersEnabled)
+        assertEquals(1, scheduler.calls)
+    }
+
     @Test fun `rapid repeated account save creates only one account`() = runTest(main.dispatcher) {
         vm.start(); advanceUntilIdle()
         val token = vm.state.value.successToken
@@ -221,5 +231,14 @@ class MoreViewModelTest {
         advanceUntilIdle()
         assertEquals(1, vm.state.value.gharAccounts.count { it.account.name == "Cash" })
         assertEquals(token + 1L, vm.state.value.successToken)
+    }
+}
+
+private class FakeBillReminderScheduler : BillReminderScheduler {
+    var calls: Int = 0
+        private set
+
+    override suspend fun rescheduleAll() {
+        calls++
     }
 }

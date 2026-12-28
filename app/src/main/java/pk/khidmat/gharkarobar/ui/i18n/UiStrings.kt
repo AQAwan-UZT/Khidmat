@@ -325,6 +325,15 @@ enum class UiTextKey {
     PIN_TURN_OFF_CURRENT_PROMPT,
     PIN_NEW_TITLE,
     PIN_SKIP,
+
+    // Local bill reminders (Task 19)
+    REMINDERS,
+    BILL_REMINDERS,
+    BILL_REMINDERS_HELP,
+    NOTIFICATION_PERMISSION_NEEDED,
+    BILL_REMINDER_TITLE,
+    BILL_REMINDER_TEXT,
+    NOTIFICATION_CHANNEL_BILL_REMINDERS,
 }
 
 class UiStrings(
@@ -652,6 +661,14 @@ class UiStrings(
             UiTextKey.PIN_TURN_OFF_CURRENT_PROMPT to "Enter your current PIN to turn off app PIN.",
             UiTextKey.PIN_NEW_TITLE to "Set a new PIN",
             UiTextKey.PIN_SKIP to "Skip for now",
+
+            UiTextKey.REMINDERS to "Reminders",
+            UiTextKey.BILL_REMINDERS to "Bill reminders",
+            UiTextKey.BILL_REMINDERS_HELP to "Get a local reminder at 9:00 on the due date. Works without internet.",
+            UiTextKey.NOTIFICATION_PERMISSION_NEEDED to "Allow notifications to turn on bill reminders.",
+            UiTextKey.BILL_REMINDER_TITLE to "Bill reminder",
+            UiTextKey.BILL_REMINDER_TEXT to "%1\$s — %2\$s due on %3\$s",
+            UiTextKey.NOTIFICATION_CHANNEL_BILL_REMINDERS to "Bill reminders",
         )
 
         private val romanUrdu: Map<UiTextKey, String> = mapOf(
@@ -965,6 +982,14 @@ class UiStrings(
             UiTextKey.PIN_TURN_OFF_CURRENT_PROMPT to "App PIN off karne ke liye maujooda PIN likhein.",
             UiTextKey.PIN_NEW_TITLE to "Naya PIN set karein",
             UiTextKey.PIN_SKIP to "Abhi skip karein",
+
+            UiTextKey.REMINDERS to "Yaad dahaaniyan",
+            UiTextKey.BILL_REMINDERS to "Bill ki yaad dahaaniyan",
+            UiTextKey.BILL_REMINDERS_HELP to "Due date ko 9:00 baje local yaad dahaani milti hai. Internet ki zaroorat nahi.",
+            UiTextKey.NOTIFICATION_PERMISSION_NEEDED to "Bill reminders on karne ke liye notifications ki ijazat dein.",
+            UiTextKey.BILL_REMINDER_TITLE to "Bill ki yaad",
+            UiTextKey.BILL_REMINDER_TEXT to "%1\$s — %2\$s ki due date %3\$s hai",
+            UiTextKey.NOTIFICATION_CHANNEL_BILL_REMINDERS to "Bill ki yaad dahaaniyan",
         )
 
         private val urdu: Map<UiTextKey, String> = mapOf(
@@ -1278,6 +1303,14 @@ class UiStrings(
             UiTextKey.PIN_TURN_OFF_CURRENT_PROMPT to "ایپ پن آف کرنے کے لیے موجودہ پن درج کریں۔",
             UiTextKey.PIN_NEW_TITLE to "نیا پن مقرر کریں",
             UiTextKey.PIN_SKIP to "ابھی چھوڑ دیں",
+
+            UiTextKey.REMINDERS to "یاد دہانیاں",
+            UiTextKey.BILL_REMINDERS to "بل کی یاد دہانیاں",
+            UiTextKey.BILL_REMINDERS_HELP to "تاریخِ ادائیگی کو 9:00 بجے مقامی یاد دہانی ملتی ہے۔ انٹرنیٹ کی ضرورت نہیں۔",
+            UiTextKey.NOTIFICATION_PERMISSION_NEEDED to "بل کی یاد دہانیاں آن کرنے کے لیے نوٹیفکیشن کی اجازت دیں۔",
+            UiTextKey.BILL_REMINDER_TITLE to "بل کا یاد دہانی",
+            UiTextKey.BILL_REMINDER_TEXT to "%1\$s — %2\$s کی آخری تاریخ %3\$s ہے",
+            UiTextKey.NOTIFICATION_CHANNEL_BILL_REMINDERS to "بل کی یاد دہانیاں",
         )
     }
 }

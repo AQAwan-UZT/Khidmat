@@ -22,6 +22,8 @@ import pk.khidmat.gharkarobar.data.drive.WorkManagerBackupScheduler
 import pk.khidmat.gharkarobar.data.local.AppDatabase
 import pk.khidmat.gharkarobar.data.local.DatabaseFactory
 import pk.khidmat.gharkarobar.data.prefs.SettingsRepository
+import pk.khidmat.gharkarobar.data.reminders.BillReminderScheduler
+import pk.khidmat.gharkarobar.data.reminders.WorkManagerBillReminderScheduler
 import pk.khidmat.gharkarobar.data.repository.GharRepository
 import pk.khidmat.gharkarobar.data.repository.KarobarRepository
 import pk.khidmat.gharkarobar.data.repository.LedgerRepository
@@ -64,6 +66,7 @@ class AppContainer(context: Context) {
     val driveBackup: DriveBackupRepository
     val autoBackup: DriveAutoBackupCoordinator
     val backupScheduler: BackupScheduler
+    val billReminderScheduler: BillReminderScheduler
 
     init {
         val passphrase = secretStore.databasePassphrase()
@@ -98,6 +101,7 @@ class AppContainer(context: Context) {
             auth = googleDriveAuth,
         )
         backupScheduler = WorkManagerBackupScheduler(appContext)
+        billReminderScheduler = WorkManagerBillReminderScheduler(appContext, settings, db)
 
         ensureDefaultsAsync()
         scheduleBackupIfEnabledAsync()

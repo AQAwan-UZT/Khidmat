@@ -129,7 +129,12 @@ fun MainShell(
     val strings = LocalStrings.current
     val container = LocalAppContainer.current
     val gharViewModel = remember {
-        GharViewModel(container.ledger, container.ghar, container.taxonomy)
+        GharViewModel(
+            container.ledger,
+            container.ghar,
+            container.taxonomy,
+            reminders = container.billReminderScheduler,
+        )
     }
     val gharState by gharViewModel.state.collectAsState()
     val karobarViewModel = remember {
@@ -141,7 +146,12 @@ fun MainShell(
     val reportsViewModel = remember { ReportsViewModel(container.reports) }
     val reportsState by reportsViewModel.state.collectAsState()
     val moreViewModel = remember {
-        MoreViewModel(container.settings, container.taxonomy, container.ledger)
+        MoreViewModel(
+            container.settings,
+            container.taxonomy,
+            container.ledger,
+            container.billReminderScheduler,
+        )
     }
     val moreState by moreViewModel.state.collectAsState()
     val backupViewModel = rememberBackupViewModel()
@@ -592,6 +602,8 @@ fun MainShell(
                             },
                             onLockNow = onLockNow,
                             pinEnabled = pinEnabled,
+                            onSetBillRemindersEnabled = moreViewModel::setBillRemindersEnabled,
+                            onNotificationPermissionDenied = moreViewModel::showNotificationPermissionNeeded,
                         )
                     }
                     composable(ShellRoutes.GHAR_ACCOUNTS) {
@@ -773,6 +785,8 @@ fun MainShell(
                             },
                             onLockNow = onLockNow,
                             pinEnabled = pinEnabled,
+                            onSetBillRemindersEnabled = moreViewModel::setBillRemindersEnabled,
+                            onNotificationPermissionDenied = moreViewModel::showNotificationPermissionNeeded,
                         )
                     }
                     composable(ShellRoutes.KAROBAR_ACCOUNTS) {

@@ -18,6 +18,7 @@ import pk.khidmat.gharkarobar.data.local.CategoryEntity
 import pk.khidmat.gharkarobar.data.local.ContactEntity
 import pk.khidmat.gharkarobar.data.local.LedgerTransactionEntity
 import pk.khidmat.gharkarobar.data.local.ReserveEntity
+import pk.khidmat.gharkarobar.data.reminders.BillReminderScheduler
 import pk.khidmat.gharkarobar.data.repository.AccountBalance
 import pk.khidmat.gharkarobar.data.repository.GharHomeSnapshot
 import pk.khidmat.gharkarobar.data.repository.GharRepository
@@ -62,6 +63,7 @@ class GharViewModel(
     private val ghar: GharRepository,
     private val taxonomy: TaxonomyRepository,
     private val clock: Clock = Clock.system(KARACHI),
+    private val reminders: BillReminderScheduler? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(GharUiState())
@@ -178,7 +180,7 @@ class GharViewModel(
         }
 
     fun createBill(name: String, amount: Money, dueDate: LocalDate, recurrence: BillRecurrence) =
-        mutate(onSuccess = { clearMessages() }) {
+        mutate(onSuccess = { clearMessages() }, remindersAfter = true) {
             ghar.createBill(name, amount, dueDate, recurrence)
         }
 
@@ -194,6 +196,7 @@ class GharViewModel(
                 it.copy(payBillCompletionToken = it.payBillCompletionToken + 1)
             }
         },
+        remindersAfter = true,
     ) {
         ghar.markBillPaid(id, accountId)
     }
@@ -284,6 +287,7 @@ class GharViewModel(
         onSuccess: (String) -> Unit = {},
         onComplete: () -> Unit = {},
         refreshAfter: Boolean = true,
+        remindersAfter: Boolean = false,
         block: suspend () -> Any?,
     ) {
         viewModelScope.launch {
@@ -313,6 +317,7 @@ class GharViewModel(
                         )
                     }
                 }
+                if (remindersAfter) rescheduleReminders()
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 _state.update { it.copy(error = mapError(error)) }
@@ -320,6 +325,19 @@ class GharViewModel(
             onComplete()
             inFlight--
             _state.update { it.copy(busy = inFlight > 0) }
+        }
+    }
+
+    private fun rescheduleReminders() {
+        val scheduler = reminders ?: return
+        viewModelScope.launch {
+            try {
+                scheduler.rescheduleAll()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // A reminder scheduling failure must not make a completed bill write fail.
+            }
         }
     }
 
