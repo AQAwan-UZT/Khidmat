@@ -159,11 +159,12 @@ fun TransferSheet(
                         val amount = parsed ?: return@PrimaryButton
                         onUpdateEditing(amount, editNote.trim().ifEmpty { null })
                     },
-                    enabled = parsed != null,
+                    enabled = parsed != null && !state.saving,
                 )
                 SecondaryButton(
                     text = strings[UiTextKey.CONFIRM_DELETE],
                     onClick = onDeleteEditing,
+                    enabled = !state.saving,
                 )
                 SecondaryButton(
                     text = strings[UiTextKey.CANCEL],
@@ -270,7 +271,8 @@ fun TransferSheet(
                     fromAccountId != null &&
                     toAccountId != null &&
                     source != null &&
-                    !exceedsBalance
+                    !exceedsBalance &&
+                    !state.saving
                 PrimaryButton(
                     text = strings[UiTextKey.SAVE],
                     onClick = {

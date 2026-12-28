@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -159,5 +160,70 @@ class CrossBookTransferViewModelTest {
         assertEquals(Money(0), report.cashReceived)
         assertEquals(Money(0), report.expenses)
         assertEquals(Money(0), report.outstandingUdhaar)
+    }
+
+    @Test fun `double tap transfer while saving writes only one linked pair`() = runTest(main.dispatcher) {
+        vm.load(); advanceUntilIdle()
+
+        vm.transfer(TransferDirection.KAROBAR_TO_GHAR, karobarAccount, gharAccount, Money(20_000), "First tap")
+        assertTrue(vm.state.value.saving)
+        vm.transfer(TransferDirection.KAROBAR_TO_GHAR, karobarAccount, gharAccount, Money(20_000), "Second tap")
+        assertTrue(vm.state.value.saving)
+        advanceUntilIdle()
+
+        val rows = ledger.transactions(BookType.GHAR) + ledger.transactions(BookType.KAROBAR)
+        assertEquals(2, rows.size)
+        assertEquals(1, rows.mapNotNull { it.transferGroupId }.distinct().size)
+        assertEquals(setOf(20_000L), rows.map { it.amountPaisa }.toSet())
+        assertEquals(setOf("First tap"), rows.map { it.note }.toSet())
+        assertEquals(Money(120_000), ledger.accountBalances(BookType.GHAR).single().balance)
+        assertEquals(Money(30_000), ledger.accountBalances(BookType.KAROBAR).single().balance)
+        assertFalse(vm.state.value.saving)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test fun `double tap edit while saving updates only once and ignores stale second call`() = runTest(main.dispatcher) {
+        vm.load(); advanceUntilIdle()
+        vm.transfer(TransferDirection.KAROBAR_TO_GHAR, karobarAccount, gharAccount, Money(20_000), "Ghar ke liye")
+        advanceUntilIdle()
+        val groupId = ledger.transactions(BookType.GHAR).single().transferGroupId!!
+        vm.beginEdit(TransferEditor(groupId, TransferDirection.KAROBAR_TO_GHAR, Money(20_000), "Ghar ke liye"))
+
+        vm.updateEditing(Money(25_000), "First edit")
+        assertTrue(vm.state.value.saving)
+        vm.updateEditing(Money(50_001), "Ignored edit")
+        assertTrue(vm.state.value.saving)
+        advanceUntilIdle()
+
+        val rows = ledger.transactions(BookType.GHAR) + ledger.transactions(BookType.KAROBAR)
+        assertEquals(2, rows.size)
+        assertEquals(setOf(25_000L), rows.map { it.amountPaisa }.toSet())
+        assertEquals(setOf("First edit"), rows.map { it.note }.toSet())
+        assertEquals(Money(125_000), ledger.accountBalances(BookType.GHAR).single().balance)
+        assertEquals(Money(25_000), ledger.accountBalances(BookType.KAROBAR).single().balance)
+        assertFalse(vm.state.value.saving)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test fun `double tap delete while saving removes linked pair once without second error`() = runTest(main.dispatcher) {
+        vm.load(); advanceUntilIdle()
+        vm.transfer(TransferDirection.KAROBAR_TO_GHAR, karobarAccount, gharAccount, Money(20_000), "Ghar ke liye")
+        advanceUntilIdle()
+        val groupId = ledger.transactions(BookType.GHAR).single().transferGroupId!!
+        vm.beginEdit(TransferEditor(groupId, TransferDirection.KAROBAR_TO_GHAR, Money(20_000), "Ghar ke liye"))
+
+        vm.deleteEditing()
+        assertTrue(vm.state.value.saving)
+        vm.deleteEditing()
+        assertTrue(vm.state.value.saving)
+        advanceUntilIdle()
+
+        assertTrue(ledger.transactions(BookType.GHAR).isEmpty())
+        assertTrue(ledger.transactions(BookType.KAROBAR).isEmpty())
+        assertEquals(Money(100_000), ledger.accountBalances(BookType.GHAR).single().balance)
+        assertEquals(Money(50_000), ledger.accountBalances(BookType.KAROBAR).single().balance)
+        assertFalse(vm.state.value.saving)
+        assertNull(vm.state.value.error)
+        assertEquals(UiTextKey.TRANSFER_DELETED, vm.state.value.info)
     }
 }

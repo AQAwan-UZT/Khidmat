@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.Clock
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,7 @@ data class CrossBookTransferUiState(
     val editing: TransferEditor? = null,
     val error: UiTextKey? = null,
     val info: UiTextKey? = null,
+    val saving: Boolean = false,
 )
 
 class CrossBookTransferViewModel(
@@ -57,6 +59,7 @@ class CrossBookTransferViewModel(
     private val _state = MutableStateFlow(CrossBookTransferUiState())
     val state: StateFlow<CrossBookTransferUiState> = _state.asStateFlow()
     private val ioDispatcher: CoroutineDispatcher = defaultIoDispatcher()
+    private val writeInFlight = AtomicBoolean(false)
 
     fun load() {
         _state.update { it.copy(loading = true, error = null) }
@@ -88,6 +91,7 @@ class CrossBookTransferViewModel(
         note: String?,
         atMillis: Long = clock.millis(),
     ) {
+        if (!beginWrite()) return
         viewModelScope.launch {
             val result = runCatching {
                 withContext(ioDispatcher) {
@@ -116,11 +120,14 @@ class CrossBookTransferViewModel(
                         editing = null,
                         error = null,
                         info = UiTextKey.TRANSFER_SAVED,
+                        saving = false,
                     )
                 }
+                writeInFlight.set(false)
             }.onFailure { error ->
+                _state.update { it.copy(error = mapError(error), info = null, saving = false) }
+                writeInFlight.set(false)
                 if (error is CancellationException) throw error
-                _state.update { it.copy(error = mapError(error), info = null) }
             }
         }
     }
@@ -131,6 +138,7 @@ class CrossBookTransferViewModel(
 
     fun updateEditing(amount: Money, note: String?) {
         val editor = _state.value.editing ?: return
+        if (!beginWrite()) return
         viewModelScope.launch {
             val result = runCatching {
                 withContext(ioDispatcher) {
@@ -147,17 +155,21 @@ class CrossBookTransferViewModel(
                         editing = null,
                         error = null,
                         info = UiTextKey.TRANSFER_SAVED,
+                        saving = false,
                     )
                 }
+                writeInFlight.set(false)
             }.onFailure { error ->
+                _state.update { it.copy(error = mapError(error), info = null, saving = false) }
+                writeInFlight.set(false)
                 if (error is CancellationException) throw error
-                _state.update { it.copy(error = mapError(error), info = null) }
             }
         }
     }
 
     fun deleteEditing() {
         val editor = _state.value.editing ?: return
+        if (!beginWrite()) return
         viewModelScope.launch {
             val result = runCatching {
                 withContext(ioDispatcher) {
@@ -174,11 +186,14 @@ class CrossBookTransferViewModel(
                         editing = null,
                         error = null,
                         info = UiTextKey.TRANSFER_DELETED,
+                        saving = false,
                     )
                 }
+                writeInFlight.set(false)
             }.onFailure { error ->
+                _state.update { it.copy(error = mapError(error), info = null, saving = false) }
+                writeInFlight.set(false)
                 if (error is CancellationException) throw error
-                _state.update { it.copy(error = mapError(error), info = null) }
             }
         }
     }
@@ -189,6 +204,12 @@ class CrossBookTransferViewModel(
 
     fun consumeMessage() {
         _state.update { it.copy(error = null, info = null) }
+    }
+
+    private fun beginWrite(): Boolean {
+        if (!writeInFlight.compareAndSet(false, true)) return false
+        _state.update { it.copy(saving = true, error = null, info = null) }
+        return true
     }
 
     private suspend fun loadAccounts(): LoadedAccounts {
