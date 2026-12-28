@@ -21,11 +21,6 @@ object GharCalculator {
     }
 
     fun nextMonthlyDueDate(dueDate: LocalDate): LocalDate {
-        val next = dueDate.plusMonths(1)
-        return if (dueDate.dayOfMonth == dueDate.lengthOfMonth()) {
-            next.withDayOfMonth(next.lengthOfMonth())
-        } else {
-            next
-        }
+        return dueDate.plusMonths(1)
     }
 }

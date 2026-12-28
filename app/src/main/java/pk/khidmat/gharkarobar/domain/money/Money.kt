@@ -34,7 +34,7 @@ value class Money(val paisa: Long) : Comparable<Money> {
             if (raw.isEmpty()) throw IllegalArgumentException("Amount is required")
             if (raw.startsWith("-")) throw IllegalArgumentException("Amount must not be negative")
             val normalized = raw.replace(",", "")
-            if (!normalized.matches(Regex("""\d+(\.\d{1,2})?"""))) {
+            if (!normalized.matches(Regex("""\d+(\.\d{2})?"""))) {
                 throw IllegalArgumentException("Invalid amount: $input")
             }
             val parts = normalized.split(".")
@@ -43,11 +43,8 @@ value class Money(val paisa: Long) : Comparable<Money> {
                 1 -> 0L
                 2 -> {
                     val p = parts[1]
-                    when (p.length) {
-                        1 -> (p.toLong() * 10)
-                        2 -> p.toLong()
-                        else -> throw IllegalArgumentException("Invalid amount: $input")
-                    }
+                    if (p.length != 2) throw IllegalArgumentException("Invalid amount: $input")
+                    p.toLong()
                 }
                 else -> throw IllegalArgumentException("Invalid amount: $input")
             }
