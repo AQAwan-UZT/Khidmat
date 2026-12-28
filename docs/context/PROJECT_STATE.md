@@ -12,7 +12,7 @@
 | Backup design | Approved: Google Drive auto-backup primary, manual encrypted fallback |
 | App PIN recovery | Approved: linked Google account or Android device credential |
 | Implementation plan | Approved (20 tasks) |
-| App code | In progress — Tasks 1–14 complete (scaffold through More screens); next is Task 15 backup codec |
+| App code | In progress — Tasks 1–14 complete (scaffold through More screens); next is Task 15 backup archive and manual encryption |
 | Git repository | Initialized on branch `ghar-karobar-mvp` |
 | Execution method | Subagent-driven development |
 
@@ -83,7 +83,7 @@
 
 ## Next steps
 
-1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–14 are complete, start at Task 15 (backup codec and repository).
+1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–14 are complete, start at Task 15 (backup archive, manual encryption, and atomic restore).
 2. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`.
 3. After all tasks, run the final whole-branch review and finish the branch.
 
