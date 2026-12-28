@@ -63,6 +63,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE transferGroupId = :groupId")
     suspend fun getByTransferGroup(groupId: String): List<LedgerTransactionEntity>
 
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     @Query("DELETE FROM transactions")
     suspend fun deleteAll()
 }
