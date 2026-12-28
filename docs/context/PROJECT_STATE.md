@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-28  
 **Workspace:** `E:\Khidmat`  
-**Current stage:** MVP implementation in progress (subagent-driven; Tasks 1–14 complete, Tasks 15–20 remaining)
+**Current stage:** MVP implementation in progress (subagent-driven; Tasks 1–15 complete, Tasks 16–20 remaining)
 
 ## Status at a glance
 
@@ -12,7 +12,7 @@
 | Backup design | Approved: Google Drive auto-backup primary, manual encrypted fallback |
 | App PIN recovery | Approved: linked Google account or Android device credential |
 | Implementation plan | Approved (20 tasks) |
-| App code | In progress — Tasks 1–14 complete (scaffold through More screens); next is Task 15 backup archive and manual encryption |
+| App code | In progress — Tasks 1–15 complete (scaffold through backup archive/manual encryption); next is Task 16 Google Drive backup core |
 | Git repository | Initialized on branch `ghar-karobar-mvp` |
 | Execution method | Subagent-driven development |
 
@@ -80,10 +80,11 @@
 - **2026-12-28:** Task 12 complete: Karobar home/customers/Hisaab screens, cash and credit sales, payments with advances, business expenses, reminder share-sheet builder, and search; review approved with 5 minor notes deferred.
 - **2026-12-28:** Task 13 complete: cross-book transfer sheet with linked edit/delete, monthly reports screen, and Hisaab transfer affordances; fix round added synchronous in-flight write guard so double-tap cannot duplicate linked transfer pairs.
 - **2026-12-28:** Task 14 complete: More screens (language, mode, accounts, categories, family, privacy), live theme/string switching without restart, and shell mode-change routing; aligned Karobar category kind to `BUSINESS_EXPENSE` per brief.
+- **2026-12-28:** Task 15 complete: validated backup archive codec (manifest/data SHA-256, deterministic ZIP order, limits/traversal rejection), manual `.gkbackup` AES-256-GCM/PBKDF2 cipher, and atomic restore with encrypted pre-restore safety snapshot and staged receipt photos.
 
 ## Next steps
 
-1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–14 are complete, start at Task 15 (backup archive, manual encryption, and atomic restore).
+1. Continue the approved 20-task MVP plan in subagent-driven mode; Tasks 1–15 are complete, start at Task 16 (Google Drive backup core and daily auto-backup).
 2. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`.
 3. After all tasks, run the final whole-branch review and finish the branch.
 
