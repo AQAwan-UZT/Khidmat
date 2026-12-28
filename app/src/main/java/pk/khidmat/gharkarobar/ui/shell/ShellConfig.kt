@@ -49,6 +49,7 @@ internal object ShellRoutes {
     const val KAROBAR_CATEGORIES = "karobar/categories"
 
     const val PRIVACY = "more/privacy"
+    const val BACKUP = "more/backup"
 
     fun add(book: BookType, action: String): String = "${book.name.lowercase()}/add/$action"
 }
@@ -97,6 +98,7 @@ internal val shellDestinations: List<Pair<String, UiTextKey>> = listOf(
     ShellRoutes.KAROBAR_CATEGORIES to UiTextKey.CATEGORIES,
 
     ShellRoutes.PRIVACY to UiTextKey.PRIVACY_ABOUT,
+    ShellRoutes.BACKUP to UiTextKey.BACKUP,
 
     addRoute(BookType.GHAR, "expense") to UiTextKey.KHARCHA,
     addRoute(BookType.GHAR, "income") to UiTextKey.AAMDANI,

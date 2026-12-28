@@ -37,6 +37,7 @@ fun KarobarHomeScreen(
     onPayment: () -> Unit,
     onBusinessExpense: () -> Unit,
     onNewCustomer: () -> Unit,
+    nudge: @Composable () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     ModeTheme(BookType.KAROBAR) {
@@ -54,6 +55,7 @@ fun KarobarHomeScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    nudge()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

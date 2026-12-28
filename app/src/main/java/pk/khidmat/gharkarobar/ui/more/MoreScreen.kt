@@ -42,6 +42,7 @@ fun MoreScreen(
     onOpenFamily: () -> Unit,
     onOpenReports: () -> Unit,
     onOpenPrivacy: () -> Unit,
+    onOpenBackup: () -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     onSetMode: (UserMode) -> Unit,
     onBack: () -> Unit,
@@ -109,8 +110,9 @@ fun MoreScreen(
                 MoreRow(label = strings[UiTextKey.REPORTS], onClick = onOpenReports)
                 HorizontalDivider()
                 MoreRow(label = strings[UiTextKey.PRIVACY_ABOUT], onClick = onOpenPrivacy)
+                HorizontalDivider()
+                MoreRow(label = strings[UiTextKey.BACKUP], onClick = onOpenBackup)
 
-                // Task 17: insert the Backup row here (Drive backup + manual .gkbackup).
                 // Task 18: insert the App PIN row here.
             }
             Spacer(Modifier.height(12.dp))

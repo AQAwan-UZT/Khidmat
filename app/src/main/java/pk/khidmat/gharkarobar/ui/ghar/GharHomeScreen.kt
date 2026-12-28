@@ -50,6 +50,7 @@ fun GharHomeScreen(
     onFundEnvelope: (String, Money) -> Unit,
     onReleaseEnvelope: (String, Money) -> Unit,
     onPayBill: (String, String) -> Unit,
+    nudge: @Composable () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     var showNewEnvelope by remember { mutableStateOf(false) }
@@ -72,6 +73,7 @@ fun GharHomeScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    nudge()
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(

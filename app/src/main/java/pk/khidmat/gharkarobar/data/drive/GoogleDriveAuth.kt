@@ -23,12 +23,25 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+sealed interface GoogleAuthorizationStart {
+    data class Session(val session: DriveSession) : GoogleAuthorizationStart
+    data class Resolution(val request: IntentSenderRequest) : GoogleAuthorizationStart
+}
+
 interface GoogleDriveAuth {
     suspend fun silent(email: String): DriveSession
 
     fun authorizationRequest(context: Context): IntentSenderRequest
 
     suspend fun completeAuthorization(resultIntent: Intent?): DriveSession?
+
+    /**
+     * Starts authorization off the main thread. Implementations may return an
+     * already-authorized [GoogleAuthorizationStart.Session] when Google has a
+     * cached consent token, or a [GoogleAuthorizationStart.Resolution] to launch.
+     */
+    suspend fun beginAuthorization(context: Context): GoogleAuthorizationStart =
+        GoogleAuthorizationStart.Resolution(authorizationRequest(context))
 }
 
 /**
@@ -57,6 +70,35 @@ class PlayServicesGoogleDriveAuth(context: Context) : GoogleDriveAuth {
     }
 
     override fun authorizationRequest(context: Context): IntentSenderRequest {
+        val result = blockingAuthorize(context)
+        val pendingIntent = result.pendingIntent
+        if (!result.hasResolution() || pendingIntent == null) {
+            throw DriveBackupException(IllegalStateException("Authorization cannot be resolved"))
+        }
+        return IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+    }
+
+    override suspend fun beginAuthorization(context: Context): GoogleAuthorizationStart =
+        withContext(Dispatchers.IO) {
+            val result = blockingAuthorize(context)
+            val pendingIntent = result.pendingIntent
+            if (result.hasResolution() && pendingIntent != null) {
+                return@withContext GoogleAuthorizationStart.Resolution(
+                    IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                )
+            }
+            val token = result.accessToken
+            if (!token.isNullOrBlank()) {
+                val email = fetchEmail(token)
+                    ?: throw DriveBackupException(IllegalStateException("Could not read Google account email"))
+                return@withContext GoogleAuthorizationStart.Session(
+                    DriveSession(email = email, accessToken = token)
+                )
+            }
+            throw DriveBackupException(IllegalStateException("Authorization cannot be resolved"))
+        }
+
+    private fun blockingAuthorize(context: Context): AuthorizationResult {
         val client = Identity.getAuthorizationClient(context.applicationContext)
         val request = AuthorizationRequest.builder()
             .setRequestedScopes(
@@ -66,7 +108,7 @@ class PlayServicesGoogleDriveAuth(context: Context) : GoogleDriveAuth {
                 )
             )
             .build()
-        val result = try {
+        return try {
             Tasks.await(client.authorize(request))
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -76,11 +118,6 @@ class PlayServicesGoogleDriveAuth(context: Context) : GoogleDriveAuth {
         } catch (e: Exception) {
             throw DriveBackupException(e)
         }
-        val pendingIntent = result.pendingIntent
-        if (!result.hasResolution() || pendingIntent == null) {
-            throw DriveBackupException(IllegalStateException("Authorization cannot be resolved"))
-        }
-        return IntentSenderRequest.Builder(pendingIntent.intentSender).build()
     }
 
     override suspend fun completeAuthorization(resultIntent: Intent?): DriveSession? {

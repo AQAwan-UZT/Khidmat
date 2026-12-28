@@ -64,6 +64,10 @@ import pk.khidmat.gharkarobar.ui.ghar.GharLedgerScreen
 import pk.khidmat.gharkarobar.ui.ghar.GharSavingsScreen
 import pk.khidmat.gharkarobar.ui.ghar.GharViewModel
 import pk.khidmat.gharkarobar.ui.ghar.IncomeAllocationSheet
+import pk.khidmat.gharkarobar.ui.backup.BackupNudgeCard
+import pk.khidmat.gharkarobar.ui.backup.BackupNudgeViewModel
+import pk.khidmat.gharkarobar.ui.backup.BackupScreen
+import pk.khidmat.gharkarobar.ui.backup.rememberBackupViewModel
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
 import pk.khidmat.gharkarobar.ui.more.AccountsScreen
 import pk.khidmat.gharkarobar.ui.more.CategoriesScreen
@@ -113,7 +117,7 @@ private fun karobarTabs(): List<NavItem> = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainShell(config: ShellConfig) {
+fun MainShell(config: ShellConfig, onDataReplaced: () -> Unit = {}) {
     val strings = LocalStrings.current
     val container = LocalAppContainer.current
     val gharViewModel = remember {
@@ -132,10 +136,14 @@ fun MainShell(config: ShellConfig) {
         MoreViewModel(container.settings, container.taxonomy, container.ledger)
     }
     val moreState by moreViewModel.state.collectAsState()
+    val nudgeViewModel = remember { BackupNudgeViewModel(container.settings, container.ledger) }
+    val nudgeKind by nudgeViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(gharViewModel) { gharViewModel.start() }
     LaunchedEffect(karobarViewModel) { karobarViewModel.start() }
     LaunchedEffect(moreViewModel) { moreViewModel.start() }
+    LaunchedEffect(nudgeViewModel) { nudgeViewModel.start() }
+    LaunchedEffect(gharState, karobarState) { nudgeViewModel.refresh() }
     var pendingTransferConfirmation by remember { mutableStateOf<UiTextKey?>(null) }
     LaunchedEffect(pendingTransferConfirmation) {
         val messageKey = pendingTransferConfirmation ?: return@LaunchedEffect
@@ -195,6 +203,24 @@ fun MainShell(config: ShellConfig) {
         mutableStateOf(TransferDirection.GHAR_TO_KAROBAR.name)
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val nudgeNowMillis = remember(nudgeKind, gharState, karobarState, moreState.settings) {
+        System.currentTimeMillis()
+    }
+    val nudgeContent: @Composable () -> Unit = {
+        val kind = nudgeKind
+        if (kind != null) {
+            BackupNudgeCard(
+                kind = kind,
+                lastBackupAtEpochMillis = moreState.settings.lastBackupAtEpochMillis,
+                nowMillis = nudgeNowMillis,
+                onOpenBackup = {
+                    navController.navigate(ShellRoutes.BACKUP) { launchSingleTop = true }
+                },
+                onDismiss = nudgeViewModel::dismiss,
+                lastAttemptAtEpochMillis = moreState.settings.lastBackupAttemptAtEpochMillis,
+            )
+        }
+    }
 
     val openTransfer: (TransferDirection) -> Unit = { direction ->
         transferViewModel.cancelEdit()
@@ -236,6 +262,7 @@ fun MainShell(config: ShellConfig) {
         val targetBook = if (selectedBook in config.books) selectedBook else config.startBook
         val routeAllowed = currentRoute == null ||
             currentRoute == ShellRoutes.PRIVACY ||
+            currentRoute == ShellRoutes.BACKUP ||
             config.books.any { currentRoute.startsWith("${it.name.lowercase()}/") }
         if (targetBook != selectedBook || !routeAllowed) {
             selectedBookName = targetBook.name
@@ -359,6 +386,7 @@ fun MainShell(config: ShellConfig) {
                     ShellRoutes.GHAR_CATEGORIES,
                     ShellRoutes.GHAR_FAMILY,
                     ShellRoutes.PRIVACY,
+                    ShellRoutes.BACKUP,
                     gharExpenseRoute,
                     gharIncomeRoute,
                     gharBillRoute,
@@ -377,6 +405,7 @@ fun MainShell(config: ShellConfig) {
                     ShellRoutes.KAROBAR_REPORTS,
                     ShellRoutes.KAROBAR_ACCOUNTS,
                     ShellRoutes.KAROBAR_CATEGORIES,
+                    ShellRoutes.BACKUP,
                     karobarCashSaleRoute,
                     karobarCreditSaleRoute,
                     karobarPaymentRoute,
@@ -413,6 +442,7 @@ fun MainShell(config: ShellConfig) {
                             onPayBill = { id, accountId ->
                                 gharViewModel.payBill(id, accountId)
                             },
+                            nudge = nudgeContent,
                         )
                     }
                     composable(ShellRoutes.GHAR_HISAAB) {
@@ -539,6 +569,9 @@ fun MainShell(config: ShellConfig) {
                             onOpenPrivacy = {
                                 navController.navigate(ShellRoutes.PRIVACY) { launchSingleTop = true }
                             },
+                            onOpenBackup = {
+                                navController.navigate(ShellRoutes.BACKUP) { launchSingleTop = true }
+                            },
                             onSetLanguage = moreViewModel::setLanguage,
                             onSetMode = moreViewModel::setMode,
                             onBack = { navController.popBackStack() },
@@ -587,6 +620,7 @@ fun MainShell(config: ShellConfig) {
                             onNewCustomer = {
                                 navController.navigate(karobarCustomerRoute) { launchSingleTop = true }
                             },
+                            nudge = nudgeContent,
                         )
                     }
                     composable(ShellRoutes.KAROBAR_CUSTOMERS) {
@@ -711,6 +745,9 @@ fun MainShell(config: ShellConfig) {
                             onOpenPrivacy = {
                                 navController.navigate(ShellRoutes.PRIVACY) { launchSingleTop = true }
                             },
+                            onOpenBackup = {
+                                navController.navigate(ShellRoutes.BACKUP) { launchSingleTop = true }
+                            },
                             onSetLanguage = moreViewModel::setLanguage,
                             onSetMode = moreViewModel::setMode,
                             onBack = { navController.popBackStack() },
@@ -734,6 +771,15 @@ fun MainShell(config: ShellConfig) {
                     }
                     composable(ShellRoutes.PRIVACY) {
                         PrivacyScreen(onBack = { navController.popBackStack() })
+                    }
+                    composable(ShellRoutes.BACKUP) {
+                        val backupViewModel = rememberBackupViewModel()
+                        BackupScreen(
+                            viewModel = backupViewModel,
+                            auth = container.googleDriveAuth,
+                            onBack = { navController.popBackStack() },
+                            onDataReplaced = onDataReplaced,
+                        )
                     }
                 }
             }

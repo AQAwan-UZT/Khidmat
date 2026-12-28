@@ -22,13 +22,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import pk.khidmat.gharkarobar.LocalAppContainer
 import pk.khidmat.gharkarobar.domain.model.AppLanguage
 import pk.khidmat.gharkarobar.domain.model.UserMode
 import pk.khidmat.gharkarobar.domain.usecase.CompleteOnboarding
+import pk.khidmat.gharkarobar.ui.backup.BackupScreen
+import pk.khidmat.gharkarobar.ui.backup.rememberBackupViewModel
 import pk.khidmat.gharkarobar.ui.components.AmountField
 import pk.khidmat.gharkarobar.ui.components.PrimaryButton
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
@@ -40,21 +44,34 @@ fun OnboardingScreen() {
     val container = LocalAppContainer.current
     val viewModel = remember { OnboardingViewModel(CompleteOnboarding(container.settings, container.ledger, container.ghar)) }
     val state by viewModel.state.collectAsState()
+    var showRestore by remember { mutableStateOf(false) }
 
     // Preview selected language during onboarding (Task 7 follow-up / ruling).
     KhidmatTheme(language = state.language) {
-        OnboardingContent(
-            state = state,
-            onSelectLanguage = viewModel::selectLanguage,
-            onSelectMode = viewModel::selectMode,
-            onGharCash = viewModel::updateGharCash,
-            onKarobarCash = viewModel::updateKarobarCash,
-            onGoalName = viewModel::updateGoalName,
-            onGoalTarget = viewModel::updateGoalTarget,
-            onBack = viewModel::back,
-            onNext = viewModel::next,
-            onSkip = viewModel::skip,
-        )
+        if (showRestore) {
+            val backupViewModel = rememberBackupViewModel()
+            BackupScreen(
+                viewModel = backupViewModel,
+                auth = container.googleDriveAuth,
+                onBack = { showRestore = false },
+                restoreOnly = true,
+                titleKey = UiTextKey.ONBOARDING_RESTORE_TITLE,
+            )
+        } else {
+            OnboardingContent(
+                state = state,
+                onSelectLanguage = viewModel::selectLanguage,
+                onSelectMode = viewModel::selectMode,
+                onGharCash = viewModel::updateGharCash,
+                onKarobarCash = viewModel::updateKarobarCash,
+                onGoalName = viewModel::updateGoalName,
+                onGoalTarget = viewModel::updateGoalTarget,
+                onBack = viewModel::back,
+                onNext = viewModel::next,
+                onSkip = viewModel::skip,
+                onRestore = { showRestore = true },
+            )
+        }
     }
 }
 
@@ -70,6 +87,7 @@ internal fun OnboardingContent(
     onBack: () -> Unit,
     onNext: () -> Unit,
     onSkip: () -> Unit,
+    onRestore: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -93,6 +111,9 @@ internal fun OnboardingContent(
                     LanguageCard("English", selected = state.language == AppLanguage.ENGLISH) { onSelectLanguage(AppLanguage.ENGLISH) }
                     LanguageCard("Roman Urdu", selected = state.language == AppLanguage.ROMAN_URDU) { onSelectLanguage(AppLanguage.ROMAN_URDU) }
                     LanguageCard("اردو", selected = state.language == AppLanguage.URDU) { onSelectLanguage(AppLanguage.URDU) }
+                    TextButton(onClick = onRestore, enabled = !state.isSaving) {
+                        Text(strings[UiTextKey.ONBOARDING_RESTORE_BUTTON])
+                    }
                 }
 
                 OnboardingStep.USAGE -> {

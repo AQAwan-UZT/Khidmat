@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
                         !current.onboardingComplete -> OnboardingScreen()
                         else -> MainShell(
                             config = shellConfig(current.mode ?: UserMode.GHAR),
+                            onDataReplaced = { recreate() },
                         )
                     }
                 }
