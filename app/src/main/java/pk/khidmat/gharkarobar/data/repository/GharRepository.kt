@@ -260,6 +260,12 @@ class GharRepository(
         }
     }
 
+    suspend fun savingsGoals(): List<ReserveEntity> {
+        return db.reserveDao().getByBook(BookType.GHAR)
+            .filter { it.kind == ReserveKind.SAVINGS_GOAL && !it.isArchived }
+            .sortedBy { it.name.lowercase() }
+    }
+
     suspend fun homeSnapshot(atMillis: Long = clock.millis()): GharHomeSnapshot {
         val state = currentCashAndReserved()
         val spendable = GharCalculator.spendable(state.gharCash, state.billReserved, state.savingsReserved)
@@ -368,3 +374,4 @@ class GharRepository(
         if (amount.paisa <= 0L) throw InvalidAmountException()
     }
 }
+
