@@ -178,11 +178,12 @@ class GharRepository(
         atMillis: Long = clock.millis(),
     ): String {
         return db.withTransaction {
-            val bill = requireReserve(billId, ReserveKind.BILL)
+            val bill = requireReserve(billId, ReserveKind.BILL, allowArchived = true)
             val lastPaid = bill.lastPaidAtEpochMillis
             if (lastPaid != null && atMillis - lastPaid < 60_000L) {
                 throw DuplicateBillPaymentException()
             }
+            if (bill.isArchived) throw IllegalStateException("Reserve is archived: $billId")
             val amount = Money(bill.targetPaisa ?: 0L)
             requirePositive(amount)
             val txId = ledger.recordExpense(
@@ -323,11 +324,15 @@ class GharRepository(
         return CashReserved(gharCash, billReserved, savingsReserved, envelopes, bills)
     }
 
-    private suspend fun requireReserve(id: String, expectedKind: ReserveKind): ReserveEntity {
+    private suspend fun requireReserve(
+        id: String,
+        expectedKind: ReserveKind,
+        allowArchived: Boolean = false,
+    ): ReserveEntity {
         val reserve = db.reserveDao().getById(id) ?: throw NoSuchElementException("Reserve not found: $id")
         if (reserve.book != BookType.GHAR) throw IllegalArgumentException("Reserve does not belong to GHAR: $id")
         if (reserve.kind != expectedKind) throw IllegalArgumentException("Reserve kind mismatch for: $id")
-        if (reserve.isArchived) throw IllegalStateException("Reserve is archived: $id")
+        if (!allowArchived && reserve.isArchived) throw IllegalStateException("Reserve is archived: $id")
         return reserve
     }
 

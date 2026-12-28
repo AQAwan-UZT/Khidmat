@@ -6,6 +6,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,6 +16,7 @@ import pk.khidmat.gharkarobar.data.local.DatabaseFactory
 import pk.khidmat.gharkarobar.domain.model.AccountKind
 import pk.khidmat.gharkarobar.domain.model.BillRecurrence
 import pk.khidmat.gharkarobar.domain.model.BookType
+import pk.khidmat.gharkarobar.domain.model.DuplicateBillPaymentException
 import pk.khidmat.gharkarobar.domain.money.Money
 import org.junit.Assert.fail
 
@@ -63,9 +65,28 @@ class GharRepositoryTest {
         try {
             repo.markBillPaid(bill, cash, atMillis = now)
             fail("Expected DuplicateBillPaymentException")
-        } catch (_: IllegalStateException) {
+        } catch (_: DuplicateBillPaymentException) {
             // expected
         }
+    }
+
+    @Test fun `one time bill double tap throws DuplicateBillPaymentException without charging twice`() = runTest {
+        val cash = ledger.createAccount(BookType.GHAR, "Cash", AccountKind.CASH, Money(500_000))
+        val bill = repo.createBill("Bijli", Money(100_000), LocalDate.of(2026, 12, 30), BillRecurrence.ONE_TIME)
+        repo.fundBill(bill, Money(100_000), now)
+        repo.markBillPaid(bill, cash, atMillis = now)
+        assertTrue(db.reserveDao().getById(bill)!!.isArchived)
+        assertEquals(1, db.transactionDao().getByReserveId(bill).size)
+        assertEquals(Money(400_000), ledger.accountBalances(BookType.GHAR).single().balance)
+
+        try {
+            repo.markBillPaid(bill, cash, atMillis = now + 10_000L)
+            fail("Expected DuplicateBillPaymentException")
+        } catch (_: DuplicateBillPaymentException) {
+            // expected
+        }
+        assertEquals(1, db.transactionDao().getByReserveId(bill).size)
+        assertEquals(Money(400_000), ledger.accountBalances(BookType.GHAR).single().balance)
     }
 
     @Test fun `weekly envelope spend uses the Karachi Monday to Sunday week`() = runTest {
