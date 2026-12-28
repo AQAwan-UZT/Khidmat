@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import pk.khidmat.gharkarobar.data.local.LedgerTransactionEntity
 import pk.khidmat.gharkarobar.domain.model.BookType
+import pk.khidmat.gharkarobar.domain.model.TxnKind
 import pk.khidmat.gharkarobar.domain.money.Money
 import pk.khidmat.gharkarobar.ui.components.MoneyText
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
@@ -38,6 +40,8 @@ fun GharLedgerScreen(
     onSearch: (String) -> Unit,
     onUpdate: (String, Money, String?, String?, String?, Long) -> Unit,
     onDelete: (String) -> Unit,
+    onOpenReports: () -> Unit,
+    onEditTransfer: (LedgerTransactionEntity) -> Unit,
 ) {
     val strings = LocalStrings.current
     var editing by remember { mutableStateOf<LedgerTransactionEntity?>(null) }
@@ -56,6 +60,19 @@ fun GharLedgerScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = strings[UiTextKey.HISAAB],
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        TextButton(onClick = onOpenReports) {
+                            Text(strings[UiTextKey.REPORTS])
+                        }
+                    }
                     OutlinedTextField(
                         value = state.search,
                         onValueChange = onSearch,
@@ -80,6 +97,8 @@ fun GharLedgerScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(state.transactions, key = { it.id }) { txn ->
+                                val isTransfer = txn.transferGroupId != null &&
+                                    (txn.kind == TxnKind.CROSS_BOOK_OUT || txn.kind == TxnKind.CROSS_BOOK_IN)
                                 TransactionRow(
                                     txn = txn,
                                     category = categoryLabel(txn.categoryId, allCategories, strings)
@@ -88,7 +107,10 @@ fun GharLedgerScreen(
                                         .firstOrNull { it.id == txn.contactId }
                                         ?.name,
                                     editable = isEditableOrdinary(txn),
+                                    isCrossBookTransfer = isTransfer,
                                     onClick = { editing = txn },
+                                    onEditTransfer = { onEditTransfer(txn) },
+                                    onDeleteTransfer = { onEditTransfer(txn) },
                                 )
                             }
                         }
@@ -121,11 +143,16 @@ private fun TransactionRow(
     category: String,
     familyName: String?,
     editable: Boolean,
+    isCrossBookTransfer: Boolean,
     onClick: () -> Unit,
+    onEditTransfer: () -> Unit,
+    onDeleteTransfer: () -> Unit,
 ) {
     val strings = LocalStrings.current
-    val modifier = if (editable) {
-        Modifier.fillMaxWidth().clickable(onClick = onClick)
+    val modifier = if (editable || isCrossBookTransfer) {
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = if (isCrossBookTransfer) onEditTransfer else onClick)
     } else {
         Modifier.fillMaxWidth()
     }
@@ -158,6 +185,20 @@ private fun TransactionRow(
             ) {
                 Text(formatMillisDate(txn.occurredAtEpochMillis), style = MaterialTheme.typography.bodySmall)
                 Text(formatMillisTime(txn.occurredAtEpochMillis), style = MaterialTheme.typography.bodySmall)
+            }
+            if (isCrossBookTransfer) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onEditTransfer) {
+                        Text(strings[UiTextKey.EDIT])
+                    }
+                    TextButton(onClick = onDeleteTransfer) {
+                        Text(strings[UiTextKey.DELETE], color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
     }

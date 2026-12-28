@@ -52,7 +52,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import pk.khidmat.gharkarobar.LocalAppContainer
+import pk.khidmat.gharkarobar.data.local.LedgerTransactionEntity
 import pk.khidmat.gharkarobar.domain.model.BookType
+import pk.khidmat.gharkarobar.domain.money.Money
 import pk.khidmat.gharkarobar.ui.ghar.GharBillFormScreen
 import pk.khidmat.gharkarobar.ui.ghar.GharExpenseFormScreen
 import pk.khidmat.gharkarobar.ui.ghar.GharGoalFormScreen
@@ -72,10 +74,17 @@ import pk.khidmat.gharkarobar.ui.karobar.KarobarHomeScreen
 import pk.khidmat.gharkarobar.ui.karobar.KarobarLedgerScreen
 import pk.khidmat.gharkarobar.ui.karobar.KarobarPaymentFormScreen
 import pk.khidmat.gharkarobar.ui.karobar.KarobarViewModel
+import pk.khidmat.gharkarobar.ui.reports.ReportsScreen
+import pk.khidmat.gharkarobar.ui.reports.ReportsViewModel
 import pk.khidmat.gharkarobar.ui.theme.GharColors
 import pk.khidmat.gharkarobar.ui.theme.KarobarColors
 import pk.khidmat.gharkarobar.ui.theme.LocalStrings
 import pk.khidmat.gharkarobar.ui.theme.ModeTheme
+import pk.khidmat.gharkarobar.ui.transfer.CrossBookTransferViewModel
+import pk.khidmat.gharkarobar.ui.transfer.TransferDirection
+import pk.khidmat.gharkarobar.ui.transfer.TransferEditor
+import pk.khidmat.gharkarobar.ui.transfer.TransferSheet
+import pk.khidmat.gharkarobar.ui.transfer.transferDirectionFor
 
 private data class NavItem(val route: String, val labelKey: UiTextKey, val icon: ImageVector)
 
@@ -109,9 +118,22 @@ fun MainShell(config: ShellConfig) {
         KarobarViewModel(container.ledger, container.karobar, container.taxonomy)
     }
     val karobarState by karobarViewModel.state.collectAsState()
+    val transferViewModel = remember { CrossBookTransferViewModel(container.ledger) }
+    val transferState by transferViewModel.state.collectAsState()
+    val reportsViewModel = remember { ReportsViewModel(container.reports) }
+    val reportsState by reportsViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(gharViewModel) { gharViewModel.start() }
     LaunchedEffect(karobarViewModel) { karobarViewModel.start() }
+    var pendingTransferConfirmation by remember { mutableStateOf<UiTextKey?>(null) }
+    LaunchedEffect(pendingTransferConfirmation) {
+        val messageKey = pendingTransferConfirmation ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(
+            message = strings[messageKey],
+            duration = SnackbarDuration.Short,
+        )
+        pendingTransferConfirmation = null
+    }
     LaunchedEffect(gharState.error, gharState.info, gharState.undoId) {
         val messageKey = gharState.error
             ?: gharState.info
@@ -147,7 +169,38 @@ fun MainShell(config: ShellConfig) {
     var selectedBookName by rememberSaveable { mutableStateOf(config.startBook.name) }
     val selectedBook = BookType.valueOf(selectedBookName)
     var showSheet by rememberSaveable { mutableStateOf(false) }
+    var showTransferSheet by rememberSaveable { mutableStateOf(false) }
+    var transferInitialDirectionName by rememberSaveable {
+        mutableStateOf(TransferDirection.GHAR_TO_KAROBAR.name)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val openTransfer: (TransferDirection) -> Unit = { direction ->
+        transferViewModel.cancelEdit()
+        transferViewModel.consumeMessage()
+        transferInitialDirectionName = direction.name
+        transferViewModel.load()
+        showTransferSheet = true
+    }
+
+    val openTransferEdit: (LedgerTransactionEntity) -> Unit = { txn ->
+        val groupId = txn.transferGroupId
+        val direction = transferDirectionFor(txn)
+        if (groupId != null && direction != null) {
+            transferViewModel.consumeMessage()
+            transferInitialDirectionName = direction.name
+            transferViewModel.beginEdit(
+                TransferEditor(
+                    groupId = groupId,
+                    direction = direction,
+                    amount = Money(txn.amountPaisa),
+                    note = txn.note,
+                ),
+            )
+            transferViewModel.load()
+            showTransferSheet = true
+        }
+    }
 
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -155,6 +208,13 @@ fun MainShell(config: ShellConfig) {
         currentRoute?.startsWith("karobar/") == true -> BookType.KAROBAR
         currentRoute?.startsWith("ghar/") == true -> BookType.GHAR
         else -> selectedBook
+    }
+
+    LaunchedEffect(currentRoute, selectedBookName) {
+        if (currentRoute == gharHomeRoute() || currentRoute == karobarHomeRoute()) {
+            gharViewModel.refresh()
+            karobarViewModel.refresh()
+        }
     }
 
     BackHandler(enabled = navController.previousBackStackEntry != null || currentBook != config.startBook) {
@@ -191,6 +251,8 @@ fun MainShell(config: ShellConfig) {
                                     selected = isSelected,
                                     onClick = {
                                         selectedBookName = book.name
+                                        gharViewModel.refresh()
+                                        karobarViewModel.refresh()
                                         val target = if (book == BookType.GHAR) gharHomeRoute() else karobarHomeRoute()
                                         navController.navigate(target) {
                                             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -254,6 +316,7 @@ fun MainShell(config: ShellConfig) {
                     ShellRoutes.GHAR_HOME,
                     ShellRoutes.GHAR_HISAAB,
                     ShellRoutes.GHAR_BACHAT,
+                    ShellRoutes.GHAR_REPORTS,
                     gharExpenseRoute,
                     gharIncomeRoute,
                     gharBillRoute,
@@ -268,6 +331,7 @@ fun MainShell(config: ShellConfig) {
                     ShellRoutes.KAROBAR_HOME,
                     ShellRoutes.KAROBAR_CUSTOMERS,
                     ShellRoutes.KAROBAR_HISAAB,
+                    ShellRoutes.KAROBAR_REPORTS,
                     karobarCashSaleRoute,
                     karobarCreditSaleRoute,
                     karobarPaymentRoute,
@@ -321,6 +385,23 @@ fun MainShell(config: ShellConfig) {
                                 )
                             },
                             onDelete = gharViewModel::deleteOrdinary,
+                            onOpenReports = {
+                                navController.navigate(ShellRoutes.GHAR_REPORTS) { launchSingleTop = true }
+                            },
+                            onEditTransfer = openTransferEdit,
+                        )
+                    }
+                    composable(ShellRoutes.GHAR_REPORTS) {
+                        LaunchedEffect(ShellRoutes.GHAR_REPORTS) {
+                            reportsViewModel.load(BookType.GHAR)
+                        }
+                        ReportsScreen(
+                            state = reportsState,
+                            showBookSelector = config.showModeSwitch,
+                            onSelectBook = reportsViewModel::selectBook,
+                            onPreviousMonth = reportsViewModel::previousMonth,
+                            onNextMonth = reportsViewModel::nextMonth,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable(ShellRoutes.GHAR_BACHAT) {
@@ -436,6 +517,23 @@ fun MainShell(config: ShellConfig) {
                                 )
                             },
                             onDelete = karobarViewModel::deleteBusinessExpense,
+                            onOpenReports = {
+                                navController.navigate(ShellRoutes.KAROBAR_REPORTS) { launchSingleTop = true }
+                            },
+                            onEditTransfer = openTransferEdit,
+                        )
+                    }
+                    composable(ShellRoutes.KAROBAR_REPORTS) {
+                        LaunchedEffect(ShellRoutes.KAROBAR_REPORTS) {
+                            reportsViewModel.load(BookType.KAROBAR)
+                        }
+                        ReportsScreen(
+                            state = reportsState,
+                            showBookSelector = config.showModeSwitch,
+                            onSelectBook = reportsViewModel::selectBook,
+                            onPreviousMonth = reportsViewModel::previousMonth,
+                            onNextMonth = reportsViewModel::nextMonth,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable(karobarCashSaleRoute) {
@@ -531,7 +629,20 @@ fun MainShell(config: ShellConfig) {
                         Button(
                             onClick = {
                                 showSheet = false
-                                navController.navigate(action.route) { launchSingleTop = true }
+                                val isTransferAction = action.route == addRoute(BookType.GHAR, "transfer_to_karobar") ||
+                                    action.route == addRoute(BookType.KAROBAR, "transfer_to_ghar")
+                                if (isTransferAction && config.showModeSwitch) {
+                                    val direction = if (
+                                        action.route == addRoute(BookType.GHAR, "transfer_to_karobar")
+                                    ) {
+                                        TransferDirection.GHAR_TO_KAROBAR
+                                    } else {
+                                        TransferDirection.KAROBAR_TO_GHAR
+                                    }
+                                    openTransfer(direction)
+                                } else {
+                                    navController.navigate(action.route) { launchSingleTop = true }
+                                }
                             },
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                         ) {
@@ -541,6 +652,36 @@ fun MainShell(config: ShellConfig) {
                     Spacer(Modifier.height(20.dp))
                 }
             }
+        }
+
+        if (showTransferSheet) {
+            TransferSheet(
+                state = transferState,
+                bothBooksEnabled = config.showModeSwitch,
+                initialDirection = runCatching {
+                    TransferDirection.valueOf(transferInitialDirectionName)
+                }.getOrDefault(TransferDirection.GHAR_TO_KAROBAR),
+                onTransfer = { direction, fromAccountId, toAccountId, amount, note ->
+                    transferViewModel.transfer(direction, fromAccountId, toAccountId, amount, note)
+                },
+                onUpdateEditing = { amount, note ->
+                    transferViewModel.updateEditing(amount, note)
+                },
+                onDeleteEditing = transferViewModel::deleteEditing,
+                onCancelEdit = transferViewModel::cancelEdit,
+                onDismiss = {
+                    showTransferSheet = false
+                    if (transferState.editing != null) transferViewModel.cancelEdit()
+                    transferViewModel.consumeMessage()
+                },
+                onTransferSaved = {
+                    pendingTransferConfirmation = transferState.info ?: UiTextKey.TRANSFER_SAVED
+                    transferViewModel.consumeMessage()
+                    showTransferSheet = false
+                    gharViewModel.refresh()
+                    karobarViewModel.refresh()
+                },
+            )
         }
     }
 }

@@ -35,11 +35,13 @@ internal object ShellRoutes {
     const val GHAR_HISAAB = "ghar/hisaab"
     const val GHAR_BACHAT = "ghar/bachat"
     const val GHAR_MORE = "ghar/more"
+    const val GHAR_REPORTS = "ghar/reports"
 
     const val KAROBAR_HOME = "karobar/home"
     const val KAROBAR_CUSTOMERS = "karobar/customers"
     const val KAROBAR_HISAAB = "karobar/hisaab"
     const val KAROBAR_MORE = "karobar/more"
+    const val KAROBAR_REPORTS = "karobar/reports"
 
     fun add(book: BookType, action: String): String = "${book.name.lowercase()}/add/$action"
 }
@@ -74,11 +76,13 @@ internal val shellDestinations: List<Pair<String, UiTextKey>> = listOf(
     ShellRoutes.GHAR_HISAAB to UiTextKey.HISAAB,
     ShellRoutes.GHAR_BACHAT to UiTextKey.SAVINGS_TAB,
     ShellRoutes.GHAR_MORE to UiTextKey.MORE,
+    ShellRoutes.GHAR_REPORTS to UiTextKey.REPORTS,
 
     ShellRoutes.KAROBAR_HOME to UiTextKey.KAROBAR,
     ShellRoutes.KAROBAR_CUSTOMERS to UiTextKey.CUSTOMERS,
     ShellRoutes.KAROBAR_HISAAB to UiTextKey.HISAAB,
     ShellRoutes.KAROBAR_MORE to UiTextKey.MORE,
+    ShellRoutes.KAROBAR_REPORTS to UiTextKey.REPORTS,
 
     addRoute(BookType.GHAR, "expense") to UiTextKey.KHARCHA,
     addRoute(BookType.GHAR, "income") to UiTextKey.AAMDANI,
