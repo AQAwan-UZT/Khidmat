@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-28  
 **Workspace:** `E:\Khidmat`  
-**Current stage:** MVP host-side implementation complete through Task 20; final whole-branch review and one fix wave done (`f9c9884`); 2 Important findings remain open and connected/on-device QA is pending (no device/emulator). Not merge/release ready.
+**Current stage:** MVP host-side implementation complete through Task 20; final whole-branch review, fix wave, and residual fixes done (`0ba5a50`). All Critical/Important review findings are resolved; connected/on-device QA is pending (no device/emulator), so not release-ready.
 
 ## Status at a glance
 
@@ -12,7 +12,7 @@
 | Backup design | Approved: Google Drive auto-backup primary, manual encrypted fallback |
 | App PIN recovery | Approved: linked Google account or Android device credential |
 | Implementation plan | Approved (20 tasks) |
-| App code | Tasks 1–19 complete; Task 20 host-side deliverables complete. Final review fixes committed at `f9c9884` (341 unit tests passing; debug and androidTest builds passing). 2 Important findings remain open (envelope restore validation regression; fresh-install Drive link scheduling). Device/emulator verification still pending — release not device-verified. |
+| App code | Tasks 1–19 complete; Task 20 host-side deliverables complete. Final review, fix wave, and residual fixes committed through `0ba5a50`: 349 unit tests passing (0 failures), debug and androidTest builds passing, no open Critical/Important review findings. Device/emulator verification still pending — release not device-verified (R19). |
 | Git repository | Initialized on branch `ghar-karobar-mvp` |
 | Execution method | Subagent-driven development |
 
@@ -87,15 +87,13 @@
 - **2026-12-28:** Task 19 complete: opt-in local bill reminders (09:00 Asia/Karachi schedule, work before due/overdue, WorkManager one-time work), notification channel/worker, Android 13+ permission flow in More, trilingual notification copy, and reschedule triggers; review approved with 5 minor notes deferred, on-device notification flow still pending.
 - **2026-12-28:** Task 20 host-side complete: instrumented smoke test, androidTest orchestrator setup, QA checklist, privacy/permission audit (no forbidden permissions or analytics/ads/crash SDKs; only app-added INTERNET + POST_NOTIFICATIONS), adaptive launcher icon, README, 327 unit tests passing, debug + unsigned release builds passing. `connectedDebugAndroidTest` and on-device manual QA are pending because no device/emulator exists; Task 20 is not marked complete and release is not device-verified (Ruling R19).
 - **2026-12-28:** Final whole-branch review completed: no Critical; 4 Important findings. Single fix wave committed at `f9c9884` (backup restore semantic validation, create forms staying open until async save completes, quick-add refresh/repository taxonomy validation, Drive enable scheduling). Scoped re-review: I1–I3 addressed; I4 still open and I1's negative-reserve check rejects legitimate overspent spending-envelope backups. 341 unit tests pass, debug/androidTest builds pass; remaining findings surfaced to user per no-second-fix-wave rule.
+- **2026-12-28:** User approved fixing the two residual Important findings. Residual fixes committed at `4c25dbc` (overspent-envelope restore validation; fresh restore-list cleanup and `requestBackupNow` scheduling) and `0ba5a50` (in-flight Back race during fresh restore list). Scoped re-reviews closed all findings with 0 Critical/Important open and one Minor edge deferred. Host verification: 349 unit tests pass, `assembleDebug` and `assembleDebugAndroidTest` pass. Device/emulator gate R19 remains open; not release-ready.
 
 ## Next steps
 
-1. Resolve the 2 open Important findings from the final fix-wave re-review:
-   - Allow negative balances for `SPENDING_ENVELOPE` reserves during backup restore validation (keep invalid negative bill/savings goals rejected) and add a valid-overspent-envelope restore test.
-   - Complete I4: schedule or clean up the fresh-install `LIST_FOR_RESTORE` Drive link on back/cancel, and make `requestBackupNow()` ensure scheduling when backup is enabled but unscheduled; update tests.
-2. Run pilot acceptance on a real device/emulator: `.\gradlew.bat connectedDebugAndroidTest` and execute `docs/qa/2026-12-28-pilot-acceptance.md`. Task 20's device gate and release readiness remain open until this passes.
-3. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`.
-4. After the remaining fixes and device gate, finish the branch (choose merge/PR/keep).
+1. Run pilot acceptance on a real device/emulator: `.\gradlew.bat connectedDebugAndroidTest` and execute `docs/qa/2026-12-28-pilot-acceptance.md`. Task 20's device gate and release readiness remain open until this passes.
+2. Decide branch integration for `ghar-karobar-mvp`: repository has no `main`/base branch yet, so choose merge/create base, push + PR, or keep as-is.
+3. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md` for remaining deferred minors.
 
 ## Risks to keep visible
 
