@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-28  
 **Workspace:** `E:\Khidmat`  
-**Current stage:** MVP host-side implementation complete through Task 20; connected/on-device QA pending (no device/emulator). Final whole-branch review next.
+**Current stage:** MVP host-side implementation complete through Task 20; final whole-branch review and one fix wave done (`f9c9884`); 2 Important findings remain open and connected/on-device QA is pending (no device/emulator). Not merge/release ready.
 
 ## Status at a glance
 
@@ -12,7 +12,7 @@
 | Backup design | Approved: Google Drive auto-backup primary, manual encrypted fallback |
 | App PIN recovery | Approved: linked Google account or Android device credential |
 | Implementation plan | Approved (20 tasks) |
-| App code | Tasks 1–19 complete; Task 20 host-side deliverables complete (smoke test compiles, QA checklist, privacy audit, README, launcher icon, debug/release builds). Device/emulator verification still pending — release not device-verified. |
+| App code | Tasks 1–19 complete; Task 20 host-side deliverables complete. Final review fixes committed at `f9c9884` (341 unit tests passing; debug and androidTest builds passing). 2 Important findings remain open (envelope restore validation regression; fresh-install Drive link scheduling). Device/emulator verification still pending — release not device-verified. |
 | Git repository | Initialized on branch `ghar-karobar-mvp` |
 | Execution method | Subagent-driven development |
 
@@ -86,13 +86,16 @@
 - **2026-12-28:** Task 18 complete: optional app PIN (PBKDF2, lockout, encrypted store), biometric unlock, lock gate and 60s background grace, PIN settings, and Google-account / device-credential recovery; review approved with 8 minor notes deferred and device UI smoke test still pending.
 - **2026-12-28:** Task 19 complete: opt-in local bill reminders (09:00 Asia/Karachi schedule, work before due/overdue, WorkManager one-time work), notification channel/worker, Android 13+ permission flow in More, trilingual notification copy, and reschedule triggers; review approved with 5 minor notes deferred, on-device notification flow still pending.
 - **2026-12-28:** Task 20 host-side complete: instrumented smoke test, androidTest orchestrator setup, QA checklist, privacy/permission audit (no forbidden permissions or analytics/ads/crash SDKs; only app-added INTERNET + POST_NOTIFICATIONS), adaptive launcher icon, README, 327 unit tests passing, debug + unsigned release builds passing. `connectedDebugAndroidTest` and on-device manual QA are pending because no device/emulator exists; Task 20 is not marked complete and release is not device-verified (Ruling R19).
+- **2026-12-28:** Final whole-branch review completed: no Critical; 4 Important findings. Single fix wave committed at `f9c9884` (backup restore semantic validation, create forms staying open until async save completes, quick-add refresh/repository taxonomy validation, Drive enable scheduling). Scoped re-review: I1–I3 addressed; I4 still open and I1's negative-reserve check rejects legitimate overspent spending-envelope backups. 341 unit tests pass, debug/androidTest builds pass; remaining findings surfaced to user per no-second-fix-wave rule.
 
 ## Next steps
 
-1. Run the final whole-branch code review over the implementation and triage deferred minors.
+1. Resolve the 2 open Important findings from the final fix-wave re-review:
+   - Allow negative balances for `SPENDING_ENVELOPE` reserves during backup restore validation (keep invalid negative bill/savings goals rejected) and add a valid-overspent-envelope restore test.
+   - Complete I4: schedule or clean up the fresh-install `LIST_FOR_RESTORE` Drive link on back/cancel, and make `requestBackupNow()` ensure scheduling when backup is enabled but unscheduled; update tests.
 2. Run pilot acceptance on a real device/emulator: `.\gradlew.bat connectedDebugAndroidTest` and execute `docs/qa/2026-12-28-pilot-acceptance.md`. Task 20's device gate and release readiness remain open until this passes.
-2. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`.
-3. After all tasks, run the final whole-branch review and finish the branch.
+3. Use `docs/superpowers/plans/2026-12-28-ghar-karobar-mvp.md` and the SDD ledger at `.superpowers/sdd/2026-12-28-ghar-karobar-mvp/progress.md`.
+4. After the remaining fixes and device gate, finish the branch (choose merge/PR/keep).
 
 ## Risks to keep visible
 
