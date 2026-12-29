@@ -29,6 +29,7 @@ import pk.khidmat.gharkarobar.data.repository.TaxonomyRepository
 import pk.khidmat.gharkarobar.domain.model.AccountKind
 import pk.khidmat.gharkarobar.domain.model.BillRecurrence
 import pk.khidmat.gharkarobar.domain.model.BookType
+import pk.khidmat.gharkarobar.domain.model.CategoryKind
 import pk.khidmat.gharkarobar.domain.time.DateRanges.KARACHI
 import pk.khidmat.gharkarobar.domain.money.Money
 import pk.khidmat.gharkarobar.testing.MainDispatcherRule
@@ -333,6 +334,63 @@ class GharViewModelTest {
             assertEquals(initialToken + 2, vm.state.value.payBillCompletionToken)
             assertEquals(UiTextKey.BILL_ALREADY_PAID, vm.state.value.error)
         }
+
+    @Test fun `form save tokens distinguish success from failure and keep inline error`() =
+        runTest(main.dispatcher) {
+            vm.start(); advanceUntilIdle()
+            assertEquals(0L, vm.state.value.formSaveToken)
+            assertEquals(0L, vm.state.value.formSaveErrorToken)
+            assertNull(vm.state.value.formSaveError)
+
+            vm.addExpense(accountId, Money(0), null, null, null, null, null)
+            advanceUntilIdle()
+            assertEquals(0L, vm.state.value.formSaveToken)
+            assertEquals(1L, vm.state.value.formSaveErrorToken)
+            assertEquals(UiTextKey.INVALID_AMOUNT, vm.state.value.formSaveError)
+            assertEquals(UiTextKey.INVALID_AMOUNT, vm.state.value.error)
+
+            // Consuming the snackbar must not hide the inline form error.
+            vm.consumeMessage()
+            assertNull(vm.state.value.error)
+            assertEquals(UiTextKey.INVALID_AMOUNT, vm.state.value.formSaveError)
+            assertEquals(0L, vm.state.value.formSaveToken)
+
+            // Retrying still fails: the error token advances again.
+            vm.addExpense(accountId, Money(0), null, null, null, null, null)
+            advanceUntilIdle()
+            assertEquals(2L, vm.state.value.formSaveErrorToken)
+            assertEquals(0L, vm.state.value.formSaveToken)
+
+            // Success advances only the success token and clears the inline error.
+            vm.addExpense(accountId, Money(10_000), "sys-ghar-food", null, null, null, null)
+            advanceUntilIdle()
+            assertEquals(1L, vm.state.value.formSaveToken)
+            assertEquals(2L, vm.state.value.formSaveErrorToken)
+            assertNull(vm.state.value.formSaveError)
+
+            // A later failure advances the error token without moving the success token.
+            vm.fundEnvelope("missing-envelope", Money(1_000))
+            advanceUntilIdle()
+            assertEquals(1L, vm.state.value.formSaveToken)
+            assertEquals(3L, vm.state.value.formSaveErrorToken)
+            assertEquals(UiTextKey.SOMETHING_WENT_WRONG, vm.state.value.formSaveError)
+        }
+
+    @Test fun `archived category is rejected through the view model without writing`() = runTest(main.dispatcher) {
+        val archived = taxonomy.createCategory(BookType.GHAR, CategoryKind.EXPENSE, "Old")
+        taxonomy.archiveCategory(archived)
+        vm.start(); advanceUntilIdle()
+        val initialSuccess = vm.state.value.formSaveToken
+
+        vm.addExpense(accountId, Money(10_000), archived, null, null, "Old cat", null)
+        advanceUntilIdle()
+
+        assertEquals(UiTextKey.SOMETHING_WENT_WRONG, vm.state.value.error)
+        assertEquals(UiTextKey.SOMETHING_WENT_WRONG, vm.state.value.formSaveError)
+        assertEquals(initialSuccess, vm.state.value.formSaveToken)
+        assertEquals(1L, vm.state.value.formSaveErrorToken)
+        assertTrue(vm.state.value.transactions.isEmpty())
+    }
 
     @Test fun `consume message clears info error and undo id`() = runTest(main.dispatcher) {
         vm.start(); advanceUntilIdle()

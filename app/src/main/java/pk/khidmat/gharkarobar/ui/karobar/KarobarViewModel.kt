@@ -45,6 +45,9 @@ data class KarobarUiState(
     val error: UiTextKey? = null,
     val info: UiTextKey? = null,
     val busy: Boolean = false,
+    val formSaveToken: Long = 0,
+    val formSaveErrorToken: Long = 0,
+    val formSaveError: UiTextKey? = null,
 )
 
 class KarobarViewModel(
@@ -225,7 +228,7 @@ class KarobarViewModel(
     private fun mutate(block: suspend () -> Any?) {
         viewModelScope.launch {
             inFlight++
-            _state.update { it.copy(busy = true) }
+            _state.update { it.copy(busy = true, formSaveError = null) }
             val search = _state.value.search
             val selectedId = selectedCustomerId
             val result = runCatching {
@@ -252,11 +255,21 @@ class KarobarViewModel(
                         },
                         error = null,
                         info = UiTextKey.SAVED,
+                        formSaveToken = current.formSaveToken + 1,
+                        formSaveError = null,
                     )
                 }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
-                _state.update { it.copy(error = mapError(error), info = null) }
+                val message = mapError(error)
+                _state.update {
+                    it.copy(
+                        error = message,
+                        info = null,
+                        formSaveError = message,
+                        formSaveErrorToken = it.formSaveErrorToken + 1,
+                    )
+                }
             }
             inFlight--
             _state.update { it.copy(busy = inFlight > 0) }

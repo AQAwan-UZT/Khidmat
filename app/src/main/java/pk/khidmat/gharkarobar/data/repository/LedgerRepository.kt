@@ -9,6 +9,8 @@ import pk.khidmat.gharkarobar.data.local.AppDatabase
 import pk.khidmat.gharkarobar.data.local.LedgerTransactionEntity
 import pk.khidmat.gharkarobar.domain.model.AccountKind
 import pk.khidmat.gharkarobar.domain.model.BookType
+import pk.khidmat.gharkarobar.domain.model.CategoryKind
+import pk.khidmat.gharkarobar.domain.model.ContactKind
 import pk.khidmat.gharkarobar.domain.model.InsufficientAccountBalanceException
 import pk.khidmat.gharkarobar.domain.model.InvalidAmountException
 import pk.khidmat.gharkarobar.domain.model.LinkedEntryEditException
@@ -268,6 +270,8 @@ class LedgerRepository(
             if (existing.reserveId != null || existing.transferGroupId != null) {
                 throw LinkedEntryEditException()
             }
+            validateCategoryReference(existing.book, existing.kind, categoryId, existing.categoryId)
+            validateContactReference(existing.book, contactId, existing.contactId)
             db.transactionDao().update(
                 existing.copy(
                     amountPaisa = amount.paisa,
@@ -310,6 +314,8 @@ class LedgerRepository(
         return db.withTransaction {
             val account = requireAccount(accountId)
             if (account.book != book) throw IllegalArgumentException("Account does not belong to book: $book")
+            validateCategoryReference(book, kind, categoryId)
+            validateContactReference(book, contactId)
             val id = newId()
             db.transactionDao().insert(
                 LedgerTransactionEntity(
@@ -332,6 +338,51 @@ class LedgerRepository(
 
     private suspend fun requireAccount(accountId: String): AccountEntity =
         db.accountDao().getById(accountId) ?: throw NoSuchElementException("Account not found: $accountId")
+
+    internal suspend fun validateCategoryReference(
+        book: BookType,
+        txnKind: TxnKind,
+        categoryId: String?,
+        currentCategoryId: String? = null,
+    ) {
+        if (categoryId == null) return
+        val category = db.categoryDao().getById(categoryId)
+            ?: throw NoSuchElementException("Category not found: $categoryId")
+        val expectedKind = when (txnKind) {
+            TxnKind.INCOME -> CategoryKind.INCOME
+            TxnKind.EXPENSE -> if (book == BookType.GHAR) CategoryKind.EXPENSE else CategoryKind.BUSINESS_EXPENSE
+            TxnKind.SALE_CASH, TxnKind.SALE_CREDIT -> CategoryKind.BUSINESS_EXPENSE
+            else -> throw IllegalArgumentException("Transaction kind does not accept a category: $txnKind")
+        }
+        if (category.book != book || category.kind != expectedKind) {
+            throw IllegalArgumentException(
+                "Category $categoryId does not match book $book and kind $expectedKind"
+            )
+        }
+        // Archived rows stay on existing history entries but cannot be attached to new or changed ones.
+        if (category.isArchived && categoryId != currentCategoryId) {
+            throw IllegalStateException("Category is archived: $categoryId")
+        }
+    }
+
+    internal suspend fun validateContactReference(
+        book: BookType,
+        contactId: String?,
+        currentContactId: String? = null,
+    ) {
+        if (contactId == null) return
+        val contact = db.contactDao().getById(contactId)
+            ?: throw NoSuchElementException("Contact not found: $contactId")
+        val expectedKind = if (book == BookType.GHAR) ContactKind.FAMILY else ContactKind.CUSTOMER
+        if (contact.book != book || contact.kind != expectedKind) {
+            throw IllegalArgumentException(
+                "Contact $contactId does not match book $book and kind $expectedKind"
+            )
+        }
+        if (contact.isArchived && contactId != currentContactId) {
+            throw IllegalStateException("Contact is archived: $contactId")
+        }
+    }
 
     private suspend fun ensureSufficientBalance(accountId: String, amount: Money) {
         val balance = currentBalance(accountId)

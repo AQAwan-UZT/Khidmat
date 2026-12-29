@@ -118,9 +118,11 @@ fun GharSavingsScreen(
         AmountDialog(
             title = "${strings[UiTextKey.FUND]} - ${bill.reserve.name}",
             busy = state.busy,
+            completionToken = state.formSaveToken,
+            errorToken = state.formSaveErrorToken,
+            saveError = state.formSaveError,
             onConfirm = { amount ->
                 onFundBill(bill.reserve.id, amount)
-                fundBill = null
             },
             onDismiss = { fundBill = null },
         )
@@ -141,9 +143,11 @@ fun GharSavingsScreen(
         AmountDialog(
             title = "${strings[UiTextKey.ADD_TO_SAVINGS]} - ${target.name}",
             busy = state.busy,
+            completionToken = state.formSaveToken,
+            errorToken = state.formSaveErrorToken,
+            saveError = state.formSaveError,
             onConfirm = { amount ->
                 onContributeGoal(target.id, amount)
-                contributeGoal = null
             },
             onDismiss = { contributeGoal = null },
         )
@@ -152,9 +156,11 @@ fun GharSavingsScreen(
         AmountDialog(
             title = "${strings[UiTextKey.WITHDRAW_SAVINGS]} - ${target.name}",
             busy = state.busy,
+            completionToken = state.formSaveToken,
+            errorToken = state.formSaveErrorToken,
+            saveError = state.formSaveError,
             onConfirm = { amount ->
                 onWithdrawGoal(target.id, amount)
-                withdrawGoal = null
             },
             onDismiss = { withdrawGoal = null },
         )

@@ -126,11 +126,9 @@ fun GharLedgerScreen(
             state = state,
             onSave = { amount, categoryId, contactId, note, atMillis ->
                 onUpdate(txn.id, amount, categoryId, contactId, note, atMillis)
-                editing = null
             },
             onDelete = {
                 onDelete(txn.id)
-                editing = null
             },
             onDismiss = { editing = null },
         )

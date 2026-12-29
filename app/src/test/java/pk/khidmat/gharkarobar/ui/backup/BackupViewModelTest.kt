@@ -155,17 +155,30 @@ class BackupViewModelTest {
         assertNull(vm.state.value.error)
     }
 
-    @Test fun `enabling with a drive failure maps to backup failed and does not schedule`() = runTest(main.dispatcher) {
+    @Test fun `enabling with a first upload failure stays enabled and scheduled with backup failed`() = runTest(main.dispatcher) {
         store.failUpload = IOException("boom")
         vm.start(); advanceUntilIdle()
         vm.onAuthorized(DriveSession("ali@example.com", "token"), BackupAuthAction.ENABLE_AND_BACKUP)
         advanceUntilIdle()
 
         assertEquals(UiTextKey.BACKUP_FAILED, vm.state.value.error)
-        assertFalse(scheduler.scheduled)
+        assertTrue(settings.settings.first().backupEnabled)
+        assertEquals("ali@example.com", settings.settings.first().backupAccountEmail)
+        assertTrue(scheduler.scheduled)
+        assertEquals(1, scheduler.scheduleCalls)
+        assertEquals(1, store.uploadCount)
         assertFalse(vm.state.value.busy)
         assertNull(vm.state.value.needsGoogleAuth)
         assertTrue(vm.state.value.backups.isEmpty())
+
+        // The linked session stays usable for a later retry without silent auth.
+        store.failUpload = null
+        vm.requestBackupNow()
+        advanceUntilIdle()
+        assertEquals(0, auth.silentCalls)
+        assertEquals(2, store.uploadCount)
+        assertEquals(1, vm.state.value.backups.size)
+        assertNull(vm.state.value.error)
     }
 
     @Test fun `backup now action uses session uploads and reloads backups without scheduling again`() = runTest(main.dispatcher) {
@@ -445,6 +458,7 @@ class BackupViewModelTest {
         assertTrue(store.files.isEmpty())
         assertTrue(settings.settings.first().backupEnabled)
         assertEquals(0, store.uploadCount)
+        assertTrue(scheduler.scheduled)
         assertTrue(vm.state.value.backups.isEmpty())
         assertEquals(UiTextKey.BACKUPS_DELETED, vm.state.value.info)
         assertNull(vm.state.value.needsGoogleAuth)

@@ -101,13 +101,20 @@ class BackupViewModel(
         if (!beginBusy()) return
         viewModelScope.launch {
             try {
+                var linkedSession: DriveSession? = null
                 val result = withContext(ioDispatcher) {
                     try {
                         val backups = when (action) {
                             BackupAuthAction.ENABLE_AND_BACKUP -> {
                                 drive.link(session)
-                                drive.backupNow(session)
-                                scheduler.schedule()
+                                linkedSession = session
+                                try {
+                                    drive.backupNow(session)
+                                } finally {
+                                    // link() already enabled backup; a failed first upload must
+                                    // not leave backup enabled with no scheduled work.
+                                    scheduler.schedule()
+                                }
                                 drive.backups(session)
                             }
 
@@ -136,6 +143,8 @@ class BackupViewModel(
                                     }
                                 } else {
                                     drive.link(session)
+                                    linkedSession = session
+                                    scheduler.schedule()
                                 }
                                 drive.deleteAllBackups(session)
                                 drive.backups(session)
@@ -164,6 +173,7 @@ class BackupViewModel(
                         )
                     }
                 }.onFailure { error ->
+                    linkedSession?.let { this@BackupViewModel.session = it }
                     _state.update {
                         it.copy(
                             error = mapDriveActionError(error),

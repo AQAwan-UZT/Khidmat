@@ -351,6 +351,14 @@ class BackupRepository(
                 photoName = photoName,
             )
         }
+        validateSemantics(
+            accounts = accounts,
+            contacts = contacts,
+            categories = categories,
+            reserves = reserves,
+            transactions = transactions,
+            reserveMovements = reserveMovements,
+        )
         return ValidatedBackup(
             accounts = accounts,
             contacts = contacts,
@@ -362,6 +370,215 @@ class BackupRepository(
             mode = mode,
         )
     }
+
+    private fun validateSemantics(
+        accounts: List<AccountEntity>,
+        contacts: List<ContactEntity>,
+        categories: List<CategoryEntity>,
+        reserves: List<ReserveEntity>,
+        transactions: List<PreparedTransaction>,
+        reserveMovements: List<ReserveMovementEntity>,
+    ) {
+        if (accounts.any { it.id.isBlank() || it.name.isBlank() }) invalid()
+        if (contacts.any { it.id.isBlank() || it.name.isBlank() }) invalid()
+        if (contacts.any { contact ->
+                when (contact.book) {
+                    BookType.GHAR -> contact.kind != ContactKind.FAMILY
+                    BookType.KAROBAR -> contact.kind != ContactKind.CUSTOMER
+                }
+            }
+        ) invalid()
+        if (categories.any { category ->
+                category.id.isBlank() ||
+                    (category.name.isBlank() && category.nameKey.isNullOrBlank()) ||
+                    when (category.book) {
+                        BookType.GHAR -> category.kind != CategoryKind.EXPENSE && category.kind != CategoryKind.INCOME
+                        BookType.KAROBAR -> category.kind != CategoryKind.BUSINESS_EXPENSE
+                    }
+            }
+        ) invalid()
+        if (reserves.any { it.id.isBlank() || it.name.isBlank() || it.book != BookType.GHAR }) invalid()
+        for (reserve in reserves) {
+            if (reserve.balancePaisa < 0L) invalid()
+            if (reserve.targetPaisa != null && reserve.targetPaisa <= 0L) invalid()
+            if (reserve.weeklyTargetPaisa != null && reserve.weeklyTargetPaisa <= 0L) invalid()
+            when (reserve.kind) {
+                ReserveKind.SPENDING_ENVELOPE -> if (reserve.dueDateEpochDay != null) invalid()
+                ReserveKind.BILL -> if (reserve.targetPaisa == null || reserve.dueDateEpochDay == null) invalid()
+                ReserveKind.SAVINGS_GOAL -> if (reserve.targetPaisa == null) invalid()
+            }
+        }
+
+        val accountsById = accounts.associateBy { it.id }
+        val contactsById = contacts.associateBy { it.id }
+        val categoriesById = categories.associateBy { it.id }
+        val reservesById = reserves.associateBy { it.id }
+        val txns = transactions.map { it.entity }
+        val txnsById = txns.associateBy { it.id }
+        if (txns.any { it.id.isBlank() }) invalid()
+
+        for (txn in txns) {
+            if (txn.amountPaisa <= 0L) invalid()
+            val account = txn.accountId?.let { accountsById[it] ?: invalid() }
+            val category = txn.categoryId?.let { categoriesById[it] ?: invalid() }
+            val contact = txn.contactId?.let { contactsById[it] ?: invalid() }
+            val reserve = txn.reserveId?.let { reservesById[it] ?: invalid() }
+            if (account != null && account.book != txn.book) invalid()
+            if (category != null && category.book != txn.book) invalid()
+            if (contact != null && contact.book != txn.book) invalid()
+            if (reserve != null && reserve.book != txn.book) invalid()
+
+            val isTransfer = txn.kind == TxnKind.TRANSFER_OUT ||
+                txn.kind == TxnKind.TRANSFER_IN ||
+                txn.kind == TxnKind.CROSS_BOOK_OUT ||
+                txn.kind == TxnKind.CROSS_BOOK_IN
+            if (isTransfer != (txn.transferGroupId != null)) invalid()
+            if (txn.kind != TxnKind.SALE_CREDIT && txn.dueDateEpochDay != null) invalid()
+
+            when (txn.kind) {
+                TxnKind.EXPENSE -> {
+                    if (account == null) invalid()
+                    if (txn.book == BookType.GHAR) {
+                        if (category != null && category.kind != CategoryKind.EXPENSE) invalid()
+                        if (contact != null && contact.kind != ContactKind.FAMILY) invalid()
+                        if (reserve != null &&
+                            reserve.kind != ReserveKind.SPENDING_ENVELOPE &&
+                            reserve.kind != ReserveKind.BILL
+                        ) invalid()
+                    } else {
+                        if (category != null && category.kind != CategoryKind.BUSINESS_EXPENSE) invalid()
+                        if (contact != null || reserve != null) invalid()
+                    }
+                }
+
+                TxnKind.INCOME -> {
+                    if (txn.book != BookType.GHAR) invalid()
+                    if (account == null) invalid()
+                    if (category != null && category.kind != CategoryKind.INCOME) invalid()
+                    if (contact != null && contact.kind != ContactKind.FAMILY) invalid()
+                    if (reserve != null) invalid()
+                }
+
+                TxnKind.SALE_CASH -> {
+                    if (txn.book != BookType.KAROBAR) invalid()
+                    if (account == null) invalid()
+                    if (contact != null || reserve != null) invalid()
+                    if (category != null && category.kind != CategoryKind.BUSINESS_EXPENSE) invalid()
+                }
+
+                TxnKind.SALE_CREDIT -> {
+                    if (txn.book != BookType.KAROBAR) invalid()
+                    if (account != null || reserve != null) invalid()
+                    if (contact == null || contact.kind != ContactKind.CUSTOMER) invalid()
+                    if (category != null && category.kind != CategoryKind.BUSINESS_EXPENSE) invalid()
+                }
+
+                TxnKind.PAYMENT_RECEIVED -> {
+                    if (txn.book != BookType.KAROBAR) invalid()
+                    if (account == null) invalid()
+                    if (contact == null || contact.kind != ContactKind.CUSTOMER) invalid()
+                    if (category != null || reserve != null) invalid()
+                }
+
+                TxnKind.CUSTOMER_OPENING_BALANCE -> {
+                    if (txn.book != BookType.KAROBAR) invalid()
+                    if (account != null || category != null || reserve != null) invalid()
+                    if (contact == null || contact.kind != ContactKind.CUSTOMER) invalid()
+                }
+
+                TxnKind.TRANSFER_OUT,
+                TxnKind.TRANSFER_IN,
+                TxnKind.CROSS_BOOK_OUT,
+                TxnKind.CROSS_BOOK_IN -> {
+                    if (account == null) invalid()
+                    if (category != null || contact != null || reserve != null) invalid()
+                }
+            }
+        }
+
+        val transfersByGroup = txns
+            .filter { it.transferGroupId != null }
+            .groupBy { it.transferGroupId.orEmpty() }
+        for ((groupId, rows) in transfersByGroup) {
+            if (groupId.isBlank() || rows.size != 2) invalid()
+            val out = rows.firstOrNull { it.kind == TxnKind.TRANSFER_OUT || it.kind == TxnKind.CROSS_BOOK_OUT }
+                ?: invalid()
+            val incoming = rows.firstOrNull { it.kind == TxnKind.TRANSFER_IN || it.kind == TxnKind.CROSS_BOOK_IN }
+                ?: invalid()
+            if (out.amountPaisa != incoming.amountPaisa) invalid()
+            val crossBook = out.kind == TxnKind.CROSS_BOOK_OUT
+            if (crossBook != (incoming.kind == TxnKind.CROSS_BOOK_IN)) invalid()
+            if (crossBook) {
+                if (out.book == incoming.book) invalid()
+            } else {
+                if (out.book != incoming.book) invalid()
+                if (out.accountId == incoming.accountId) invalid()
+            }
+        }
+
+        val movementsByTransaction = reserveMovements
+            .filter { it.transactionId != null }
+            .groupBy { it.transactionId.orEmpty() }
+        for (txn in txns) {
+            if (txn.reserveId == null) continue
+            val linked = movementsByTransaction[txn.id] ?: invalid()
+            if (linked.size != 1) invalid()
+            val movement = linked.single()
+            if (movement.reserveId != txn.reserveId) invalid()
+            val reserve = reservesById[txn.reserveId] ?: invalid()
+            val expectedKind = when (reserve.kind) {
+                ReserveKind.SPENDING_ENVELOPE -> ReserveMovementKind.SPEND
+                ReserveKind.BILL -> ReserveMovementKind.BILL_PAYMENT
+                ReserveKind.SAVINGS_GOAL -> invalid()
+            }
+            if (movement.kind != expectedKind) invalid()
+        }
+
+        for (movement in reserveMovements) {
+            if (movement.id.isBlank()) invalid()
+            val reserve = reservesById[movement.reserveId] ?: invalid()
+            val txn = movement.transactionId?.let { txnsById[it] ?: invalid() }
+            when (movement.kind) {
+                ReserveMovementKind.FUND -> {
+                    if (reserve.kind != ReserveKind.SPENDING_ENVELOPE && reserve.kind != ReserveKind.BILL) invalid()
+                    if (movement.amountPaisa <= 0L || txn != null) invalid()
+                }
+
+                ReserveMovementKind.RELEASE -> {
+                    if (reserve.kind != ReserveKind.SPENDING_ENVELOPE) invalid()
+                    if (movement.amountPaisa >= 0L || txn != null) invalid()
+                }
+
+                ReserveMovementKind.SPEND -> {
+                    if (reserve.kind != ReserveKind.SPENDING_ENVELOPE) invalid()
+                    if (movement.amountPaisa >= 0L || txn == null) invalid()
+                    if (txn.book != BookType.GHAR || txn.kind != TxnKind.EXPENSE) invalid()
+                    if (txn.reserveId != movement.reserveId) invalid()
+                    if (movement.amountPaisa != -txn.amountPaisa) invalid()
+                }
+
+                ReserveMovementKind.BILL_PAYMENT -> {
+                    if (reserve.kind != ReserveKind.BILL) invalid()
+                    if (movement.amountPaisa > 0L || txn == null) invalid()
+                    if (txn.book != BookType.GHAR || txn.kind != TxnKind.EXPENSE) invalid()
+                    if (txn.reserveId != movement.reserveId) invalid()
+                    if (movement.amountPaisa < -txn.amountPaisa) invalid()
+                }
+
+                ReserveMovementKind.SAVINGS_CONTRIBUTION -> {
+                    if (reserve.kind != ReserveKind.SAVINGS_GOAL) invalid()
+                    if (movement.amountPaisa <= 0L || txn != null) invalid()
+                }
+
+                ReserveMovementKind.SAVINGS_WITHDRAWAL -> {
+                    if (reserve.kind != ReserveKind.SAVINGS_GOAL) invalid()
+                    if (movement.amountPaisa >= 0L || txn != null) invalid()
+                }
+            }
+        }
+    }
+
+    private fun invalid(): Nothing = throw InvalidBackupException()
 
     private suspend fun writeSafetySnapshot() {
         val archive = BackupCodec.encode(exportSnapshot())

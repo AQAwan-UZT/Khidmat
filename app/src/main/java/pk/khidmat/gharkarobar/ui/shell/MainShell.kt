@@ -214,6 +214,15 @@ fun MainShell(
             moreViewModel.consumeMessage()
         }
     }
+    // More manages accounts, categories, and family members. Keep both book
+    // view models in sync as soon as a mutation succeeds so quick-add forms
+    // opened from any route see the new rows.
+    LaunchedEffect(moreState.successToken) {
+        if (moreState.successToken > 0L) {
+            gharViewModel.refresh()
+            karobarViewModel.refresh()
+        }
+    }
     val navController = rememberNavController()
     var selectedBookName by rememberSaveable { mutableStateOf(config.startBook.name) }
     val selectedBook = BookType.valueOf(selectedBookName)

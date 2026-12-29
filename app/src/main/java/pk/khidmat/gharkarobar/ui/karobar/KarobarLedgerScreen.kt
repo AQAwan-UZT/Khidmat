@@ -137,11 +137,9 @@ fun KarobarLedgerScreen(
             state = state,
             onSave = { amount, categoryId, note, atMillis ->
                 onUpdate(txn.id, amount, categoryId, note, atMillis)
-                editing = null
             },
             onDelete = {
                 onDelete(txn.id)
-                editing = null
             },
             onDismiss = { editing = null },
         )

@@ -80,6 +80,21 @@ class MoreViewModelTest {
         assertTrue(vm.state.value.gharExpenseCategories.any { it.id == "sys-ghar-food" })
     }
 
+    @Test fun `successful taxonomy and account mutations advance the refresh token`() = runTest(main.dispatcher) {
+        vm.start(); advanceUntilIdle()
+        val start = vm.state.value.successToken
+
+        vm.addCategory(BookType.GHAR, CategoryKind.EXPENSE, "Doodh", "food"); advanceUntilIdle()
+        assertEquals(start + 1, vm.state.value.successToken)
+
+        vm.addAccount(BookType.GHAR, "JazzCash", AccountKind.WALLET, Money(0)); advanceUntilIdle()
+        assertEquals(start + 2, vm.state.value.successToken)
+
+        vm.archiveCategory("sys-ghar-food"); advanceUntilIdle()
+        assertEquals(UiTextKey.SYSTEM_ITEM_LOCKED, vm.state.value.error)
+        assertEquals(start + 2, vm.state.value.successToken)
+    }
+
     @Test fun `changing mode keeps both sets of book data`() = runTest(main.dispatcher) {
         vm.start(); advanceUntilIdle()
         vm.setMode(UserMode.GHAR); advanceUntilIdle()

@@ -88,6 +88,7 @@ class KarobarRepository(
         requirePositive(amount)
         return db.withTransaction {
             requireActiveCustomer(customerId)
+            ledger.validateCategoryReference(BookType.KAROBAR, TxnKind.SALE_CREDIT, categoryId)
             val id = newId()
             db.transactionDao().insert(
                 LedgerTransactionEntity(
@@ -117,6 +118,7 @@ class KarobarRepository(
         requirePositive(amount)
         return db.withTransaction {
             requireActiveKarobarAccount(accountId)
+            ledger.validateCategoryReference(BookType.KAROBAR, TxnKind.SALE_CASH, categoryId)
             val id = newId()
             db.transactionDao().insert(
                 LedgerTransactionEntity(
@@ -173,6 +175,7 @@ class KarobarRepository(
         requirePositive(amount)
         return db.withTransaction {
             requireActiveKarobarAccount(accountId)
+            ledger.validateCategoryReference(BookType.KAROBAR, TxnKind.EXPENSE, categoryId)
             val id = newId()
             db.transactionDao().insert(
                 LedgerTransactionEntity(

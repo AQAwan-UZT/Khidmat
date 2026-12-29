@@ -50,6 +50,9 @@ data class GharUiState(
     val offerIncomeAllocation: Boolean = false,
     val busy: Boolean = false,
     val payBillCompletionToken: Long = 0,
+    val formSaveToken: Long = 0,
+    val formSaveErrorToken: Long = 0,
+    val formSaveError: UiTextKey? = null,
 )
 
 sealed interface AllocationTarget {
@@ -292,7 +295,7 @@ class GharViewModel(
     ) {
         viewModelScope.launch {
             inFlight++
-            _state.update { it.copy(busy = true) }
+            _state.update { it.copy(busy = true, formSaveError = null) }
             val result = runCatching {
                 withContext(ioDispatcher) {
                     val raw = block()
@@ -317,10 +320,23 @@ class GharViewModel(
                         )
                     }
                 }
+                _state.update {
+                    it.copy(
+                        formSaveToken = it.formSaveToken + 1,
+                        formSaveError = null,
+                    )
+                }
                 if (remindersAfter) rescheduleReminders()
             }.onFailure { error ->
                 if (error is CancellationException) throw error
-                _state.update { it.copy(error = mapError(error)) }
+                val message = mapError(error)
+                _state.update {
+                    it.copy(
+                        error = message,
+                        formSaveError = message,
+                        formSaveErrorToken = it.formSaveErrorToken + 1,
+                    )
+                }
             }
             onComplete()
             inFlight--

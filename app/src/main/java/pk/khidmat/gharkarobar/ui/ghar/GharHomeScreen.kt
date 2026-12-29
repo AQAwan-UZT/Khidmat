@@ -176,9 +176,11 @@ fun GharHomeScreen(
     if (showNewEnvelope) {
         EnvelopeFormDialog(
             busy = state.busy,
+            completionToken = state.formSaveToken,
+            errorToken = state.formSaveErrorToken,
+            saveError = state.formSaveError,
             onSave = { name, target ->
                 onCreateEnvelope(name, target)
-                showNewEnvelope = false
             },
             onDismiss = { showNewEnvelope = false },
         )
@@ -187,9 +189,11 @@ fun GharHomeScreen(
         AmountDialog(
             title = "${strings[UiTextKey.FUND_ENVELOPE]} - ${target.name}",
             busy = state.busy,
+            completionToken = state.formSaveToken,
+            errorToken = state.formSaveErrorToken,
+            saveError = state.formSaveError,
             onConfirm = { amount ->
                 onFundEnvelope(target.id, amount)
-                fundEnvelope = null
             },
             onDismiss = { fundEnvelope = null },
         )
@@ -198,9 +202,11 @@ fun GharHomeScreen(
         AmountDialog(
             title = "${strings[UiTextKey.RELEASE_ENVELOPE]} - ${target.name}",
             busy = state.busy,
+            completionToken = state.formSaveToken,
+            errorToken = state.formSaveErrorToken,
+            saveError = state.formSaveError,
             onConfirm = { amount ->
                 onReleaseEnvelope(target.id, amount)
-                releaseEnvelope = null
             },
             onDismiss = { releaseEnvelope = null },
         )

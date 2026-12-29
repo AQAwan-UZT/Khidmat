@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import pk.khidmat.gharkarobar.data.local.CategoryEntity
@@ -46,9 +48,11 @@ import pk.khidmat.gharkarobar.ui.ghar.DateFieldButton
 import pk.khidmat.gharkarobar.ui.ghar.GHAR_ZONE
 import pk.khidmat.gharkarobar.ui.ghar.GharDatePickerDialog
 import pk.khidmat.gharkarobar.ui.ghar.combineDateAndKarachiTime
+import pk.khidmat.gharkarobar.ui.ghar.formSaveErrorFor
 import pk.khidmat.gharkarobar.ui.ghar.formatInputAmount
 import pk.khidmat.gharkarobar.ui.ghar.formatLocalDate
 import pk.khidmat.gharkarobar.ui.ghar.parsePositiveAmount
+import pk.khidmat.gharkarobar.ui.ghar.rememberFormSaveController
 import pk.khidmat.gharkarobar.ui.ghar.todayInKarachi
 import pk.khidmat.gharkarobar.ui.i18n.UiStrings
 import pk.khidmat.gharkarobar.ui.i18n.UiTextKey
@@ -126,6 +130,8 @@ internal fun balanceDisplayAmount(balance: Money): Money =
 private fun KarobarFormScaffold(
     title: String,
     onCancel: () -> Unit,
+    cancelEnabled: Boolean = true,
+    error: UiTextKey? = null,
     content: @Composable () -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -139,8 +145,15 @@ private fun KarobarFormScaffold(
         ) {
             Text(title, style = MaterialTheme.typography.headlineSmall)
             content()
+            if (error != null) {
+                Text(strings[error], color = MaterialTheme.colorScheme.error)
+            }
             Spacer(Modifier.height(4.dp))
-            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = onCancel,
+                enabled = cancelEnabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(strings[UiTextKey.CANCEL])
             }
         }
@@ -159,9 +172,16 @@ internal fun KarobarCustomerFormScreen(
     var openingInput by remember { mutableStateOf("") }
     val openingParsed = if (openingInput.isBlank()) Money(0) else parseNonNegativeAmount(openingInput)
     val openingInvalid = openingInput.isNotBlank() && openingParsed == null
-    val canSave = name.isNotBlank() && !openingInvalid && !state.busy
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken, onDone)
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
+    val canSave = name.isNotBlank() && !openingInvalid && !state.busy && !save.submitted
 
-    KarobarFormScaffold(title = strings[UiTextKey.NAYA_CUSTOMER], onCancel = onDone) {
+    KarobarFormScaffold(
+        title = strings[UiTextKey.NAYA_CUSTOMER],
+        onCancel = onDone,
+        cancelEnabled = !state.busy && !save.submitted,
+        error = saveError,
+    ) {
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -191,8 +211,9 @@ internal fun KarobarCustomerFormScreen(
             text = strings[UiTextKey.SAVE],
             onClick = {
                 val opening = openingParsed ?: return@PrimaryButton
-                onSave(name.trim(), phone.trim().ifEmpty { null }, opening)
-                onDone()
+                save.submit {
+                    onSave(name.trim(), phone.trim().ifEmpty { null }, opening)
+                }
             },
             enabled = canSave,
         )
@@ -213,10 +234,17 @@ internal fun KarobarCashSaleFormScreen(
     var note by remember { mutableStateOf("") }
     var selectedDate by remember { mutableStateOf(todayInKarachi(nowMillis)) }
     var showDatePicker by remember { mutableStateOf(false) }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken, onDone)
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val parsed = parsePositiveAmount(amountInput)
-    val canSave = parsed != null && effectiveAccountId != null && !state.busy
+    val canSave = parsed != null && effectiveAccountId != null && !state.busy && !save.submitted
 
-    KarobarFormScaffold(title = strings[UiTextKey.CASH_SALE], onCancel = onDone) {
+    KarobarFormScaffold(
+        title = strings[UiTextKey.CASH_SALE],
+        onCancel = onDone,
+        cancelEnabled = !state.busy && !save.submitted,
+        error = saveError,
+    ) {
         AmountField(
             value = amountInput,
             onValueChange = { amountInput = it },
@@ -241,13 +269,14 @@ internal fun KarobarCashSaleFormScreen(
             onClick = {
                 val amount = parsed ?: return@PrimaryButton
                 val account = effectiveAccountId ?: return@PrimaryButton
-                onSave(
-                    account,
-                    amount,
-                    note.trim().ifEmpty { null },
-                    combineDateAndKarachiTime(selectedDate, nowMillis),
-                )
-                onDone()
+                save.submit {
+                    onSave(
+                        account,
+                        amount,
+                        note.trim().ifEmpty { null },
+                        combineDateAndKarachiTime(selectedDate, nowMillis),
+                    )
+                }
             },
             enabled = canSave,
         )
@@ -280,10 +309,20 @@ internal fun KarobarCreditSaleFormScreen(
     var selectedDate by remember { mutableStateOf(todayInKarachi(nowMillis)) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showDueDatePicker by remember { mutableStateOf(false) }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken, onDone)
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val parsed = parsePositiveAmount(amountInput)
-    val canSave = parsed != null && effectiveCustomerId != null && !state.busy
+    val canSave = parsed != null &&
+        effectiveCustomerId != null &&
+        !state.busy &&
+        !save.submitted
 
-    KarobarFormScaffold(title = strings[UiTextKey.CREDIT_SALE], onCancel = onDone) {
+    KarobarFormScaffold(
+        title = strings[UiTextKey.CREDIT_SALE],
+        onCancel = onDone,
+        cancelEnabled = !state.busy && !save.submitted,
+        error = saveError,
+    ) {
         if (state.customers.isEmpty()) {
             Text(strings[UiTextKey.EMPTY_MESSAGE], style = MaterialTheme.typography.bodyMedium)
         }
@@ -325,14 +364,15 @@ internal fun KarobarCreditSaleFormScreen(
             onClick = {
                 val amount = parsed ?: return@PrimaryButton
                 val customer = effectiveCustomerId ?: return@PrimaryButton
-                onSave(
-                    customer,
-                    amount,
-                    note.trim().ifEmpty { null },
-                    dueDate,
-                    combineDateAndKarachiTime(selectedDate, nowMillis),
-                )
-                onDone()
+                save.submit {
+                    onSave(
+                        customer,
+                        amount,
+                        note.trim().ifEmpty { null },
+                        dueDate,
+                        combineDateAndKarachiTime(selectedDate, nowMillis),
+                    )
+                }
             },
             enabled = canSave,
         )
@@ -376,13 +416,21 @@ internal fun KarobarPaymentFormScreen(
     var note by remember { mutableStateOf("") }
     var selectedDate by remember { mutableStateOf(todayInKarachi(nowMillis)) }
     var showDatePicker by remember { mutableStateOf(false) }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken, onDone)
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val parsed = parsePositiveAmount(amountInput)
     val canSave = parsed != null &&
         effectiveCustomerId != null &&
         effectiveAccountId != null &&
-        !state.busy
+        !state.busy &&
+        !save.submitted
 
-    KarobarFormScaffold(title = strings[UiTextKey.PAYMENT_MILA], onCancel = onDone) {
+    KarobarFormScaffold(
+        title = strings[UiTextKey.PAYMENT_MILA],
+        onCancel = onDone,
+        cancelEnabled = !state.busy && !save.submitted,
+        error = saveError,
+    ) {
         if (state.customers.isEmpty()) {
             Text(strings[UiTextKey.EMPTY_MESSAGE], style = MaterialTheme.typography.bodyMedium)
         }
@@ -437,14 +485,15 @@ internal fun KarobarPaymentFormScreen(
                 val amount = parsed ?: return@PrimaryButton
                 val customer = effectiveCustomerId ?: return@PrimaryButton
                 val account = effectiveAccountId ?: return@PrimaryButton
-                onSave(
-                    customer,
-                    account,
-                    amount,
-                    note.trim().ifEmpty { null },
-                    combineDateAndKarachiTime(selectedDate, nowMillis),
-                )
-                onDone()
+                save.submit {
+                    onSave(
+                        customer,
+                        account,
+                        amount,
+                        note.trim().ifEmpty { null },
+                        combineDateAndKarachiTime(selectedDate, nowMillis),
+                    )
+                }
             },
             enabled = canSave,
         )
@@ -494,14 +543,33 @@ internal fun KarobarExpenseFormScreen(
     var receiptPhotoPath by remember { mutableStateOf<String?>(null) }
     var selectedDate by remember { mutableStateOf(todayInKarachi(nowMillis)) }
     var showDatePicker by remember { mutableStateOf(false) }
+    val savedPhotoRef = remember { mutableStateOf(false) }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken) {
+        savedPhotoRef.value = true
+        onDone()
+    }
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val takePhoto = rememberReceiptPhotoCapture { receiptPhotoPath = it }
     val parsed = parsePositiveAmount(amountInput)
     val canSave = parsed != null &&
         effectiveAccountId != null &&
         (state.expenseCategories.isEmpty() || effectiveCategoryId != null) &&
-        !state.busy
+        !state.busy &&
+        !save.submitted
 
-    KarobarFormScaffold(title = strings[UiTextKey.BUSINESS_EXPENSE], onCancel = onDone) {
+    DisposableEffect(receiptPhotoPath) {
+        val path = receiptPhotoPath
+        onDispose {
+            if (path != null && !savedPhotoRef.value) File(path).delete()
+        }
+    }
+
+    KarobarFormScaffold(
+        title = strings[UiTextKey.BUSINESS_EXPENSE],
+        onCancel = onDone,
+        cancelEnabled = !state.busy && !save.submitted,
+        error = saveError,
+    ) {
         AmountField(
             value = amountInput,
             onValueChange = { amountInput = it },
@@ -538,15 +606,16 @@ internal fun KarobarExpenseFormScreen(
             onClick = {
                 val amount = parsed ?: return@PrimaryButton
                 val account = effectiveAccountId ?: return@PrimaryButton
-                onSave(
-                    account,
-                    amount,
-                    effectiveCategoryId,
-                    note.trim().ifEmpty { null },
-                    receiptPhotoPath,
-                    combineDateAndKarachiTime(selectedDate, nowMillis),
-                )
-                onDone()
+                save.submit {
+                    onSave(
+                        account,
+                        amount,
+                        effectiveCategoryId,
+                        note.trim().ifEmpty { null },
+                        receiptPhotoPath,
+                        combineDateAndKarachiTime(selectedDate, nowMillis),
+                    )
+                }
             },
             enabled = canSave,
         )
@@ -579,10 +648,12 @@ internal fun BusinessExpenseEditDialog(
         mutableStateOf(Instant.ofEpochMilli(txn.occurredAtEpochMillis).atZone(GHAR_ZONE).toLocalDate())
     }
     var showDatePicker by remember(txn.id) { mutableStateOf(false) }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken, onDismiss)
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val parsed = parsePositiveAmount(amountInput)
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!state.busy && !save.submitted) onDismiss() },
         title = { Text(strings[UiTextKey.EDIT_ENTRY]) },
         text = {
             Column(
@@ -614,6 +685,9 @@ internal fun BusinessExpenseEditDialog(
                     Text(strings[UiTextKey.RECEIPT_PHOTO], style = MaterialTheme.typography.labelLarge)
                     ReceiptPhotoThumbnail(path = photo, contentDescription = strings[UiTextKey.RECEIPT_PHOTO])
                 }
+                if (saveError != null) {
+                    Text(strings[saveError], color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = {
@@ -621,25 +695,33 @@ internal fun BusinessExpenseEditDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDelete, enabled = !state.busy) {
+                TextButton(
+                    onClick = { save.submit(onDelete) },
+                    enabled = !state.busy && !save.submitted,
+                ) {
                     Text(strings[UiTextKey.DELETE], color = MaterialTheme.colorScheme.error)
                 }
                 Button(
                     onClick = {
                         val amount = parsed ?: return@Button
-                        onSave(
-                            amount,
-                            categoryId,
-                            note.trim().ifEmpty { null },
-                            combineDateAndKarachiTime(selectedDate, txn.occurredAtEpochMillis),
-                        )
+                        save.submit {
+                            onSave(
+                                amount,
+                                categoryId,
+                                note.trim().ifEmpty { null },
+                                combineDateAndKarachiTime(selectedDate, txn.occurredAtEpochMillis),
+                            )
+                        }
                     },
-                    enabled = parsed != null && !state.busy,
+                    enabled = parsed != null && !state.busy && !save.submitted,
                 ) { Text(strings[UiTextKey.SAVE]) }
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(strings[UiTextKey.CANCEL]) }
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !state.busy && !save.submitted,
+            ) { Text(strings[UiTextKey.CANCEL]) }
         },
     )
     if (showDatePicker) {

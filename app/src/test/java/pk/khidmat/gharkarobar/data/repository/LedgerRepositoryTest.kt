@@ -200,7 +200,127 @@ class LedgerRepositoryTest {
         assertEquals(listOf(petTxn), repo.transactions(BookType.GHAR, search = "PETS").map { it.id })
     }
 
+    @Test fun `record rejects missing mismatched and archived category or contact references`() = runTest {
+        val taxonomy = TaxonomyRepository(db)
+        taxonomy.ensureDefaults()
+        val cash = repo.createAccount(BookType.GHAR, "Cash", AccountKind.CASH, Money(100_000))
+        val karobarCash = repo.createAccount(BookType.KAROBAR, "Dukan Cash", AccountKind.CASH, Money(50_000))
+        val customCategory = taxonomy.createCategory(BookType.GHAR, CategoryKind.EXPENSE, "Pets")
+        val archivedCategory = taxonomy.createCategory(BookType.GHAR, CategoryKind.EXPENSE, "Old")
+        taxonomy.archiveCategory(archivedCategory)
+        val ammi = taxonomy.createFamilyMember("Ammi")
+        val archivedFamily = taxonomy.createFamilyMember("Dada")
+        taxonomy.archiveContact(archivedFamily)
+        val customer = KarobarRepository(db, repo).createCustomer("Ali", Money(0))
+
+
+        expectFailure(NoSuchElementException::class) {
+            repo.recordExpense(BookType.GHAR, cash, Money(1_000), categoryId = "missing")
+        }
+        expectFailure(IllegalArgumentException::class) {
+            repo.recordExpense(BookType.GHAR, cash, Money(1_000), categoryId = "sys-ghar-income")
+        }
+        expectFailure(IllegalArgumentException::class) {
+            repo.recordIncome(BookType.GHAR, cash, Money(1_000), categoryId = "sys-ghar-food")
+        }
+        expectFailure(IllegalArgumentException::class) {
+            repo.recordExpense(BookType.GHAR, cash, Money(1_000), categoryId = "sys-karobar-stock")
+        }
+        expectFailure(IllegalStateException::class) {
+            repo.recordExpense(BookType.GHAR, cash, Money(1_000), categoryId = archivedCategory)
+        }
+        expectFailure(NoSuchElementException::class) {
+            repo.recordExpense(BookType.GHAR, cash, Money(1_000), categoryId = customCategory, contactId = "missing")
+        }
+        expectFailure(IllegalArgumentException::class) {
+            repo.recordExpense(BookType.GHAR, cash, Money(1_000), categoryId = customCategory, contactId = customer)
+        }
+        expectFailure(IllegalStateException::class) {
+            repo.recordExpense(BookType.GHAR, cash, Money(1_000), categoryId = customCategory, contactId = archivedFamily)
+        }
+
+        // Mismatched category for karobar business expenses is refused before insert.
+        expectFailure(IllegalArgumentException::class) {
+            val karobar = KarobarRepository(db, repo)
+            karobar.recordBusinessExpense(karobarCash, Money(1_000), categoryId = "sys-ghar-food")
+        }
+        expectFailure(NoSuchElementException::class) {
+            val karobar = KarobarRepository(db, repo)
+            karobar.recordCashSale(karobarCash, Money(1_000), categoryId = "missing")
+        }
+
+        assertEquals(0, db.transactionDao().getByBook(BookType.GHAR).size)
+        assertEquals(0, db.transactionDao().getByBook(BookType.KAROBAR).size)
+
+        val validId = repo.recordExpense(
+            BookType.GHAR, cash, Money(1_000),
+            categoryId = customCategory, contactId = ammi,
+        )
+        assertEquals(customCategory, repo.transaction(validId)!!.categoryId)
+        assertEquals(ammi, repo.transaction(validId)!!.contactId)
+    }
+
+    @Test fun `update rejects invalid references and keeps history with unchanged archived rows`() = runTest {
+        val taxonomy = TaxonomyRepository(db)
+        taxonomy.ensureDefaults()
+        val cash = repo.createAccount(BookType.GHAR, "Cash", AccountKind.CASH, Money(100_000))
+        val customCategory = taxonomy.createCategory(BookType.GHAR, CategoryKind.EXPENSE, "Pets")
+        val family = taxonomy.createFamilyMember("Ammi")
+        val id = repo.recordExpense(
+            BookType.GHAR, cash, Money(5_000),
+            categoryId = customCategory, contactId = family, note = "old", atMillis = 100L,
+        )
+
+
+        expectFailure(NoSuchElementException::class) {
+            repo.updateOrdinaryTransaction(id, Money(5_000), "missing", family, "old", 200L)
+        }
+        expectFailure(IllegalArgumentException::class) {
+            repo.updateOrdinaryTransaction(id, Money(5_000), "sys-ghar-income", family, "old", 200L)
+        }
+        expectFailure(IllegalArgumentException::class) {
+            repo.updateOrdinaryTransaction(id, Money(5_000), "sys-karobar-stock", family, "old", 200L)
+        }
+        expectFailure(NoSuchElementException::class) {
+            repo.updateOrdinaryTransaction(id, Money(5_000), customCategory, "missing", "old", 200L)
+        }
+        assertEquals(customCategory, repo.transaction(id)!!.categoryId)
+        assertEquals(family, repo.transaction(id)!!.contactId)
+        assertEquals("old", repo.transaction(id)!!.note)
+
+        // Simulate an archived row still referenced by history: saving it unchanged is allowed.
+        db.categoryDao().update(db.categoryDao().getById(customCategory)!!.copy(isArchived = true))
+        db.contactDao().update(db.contactDao().getById(family)!!.copy(isArchived = true))
+
+        repo.updateOrdinaryTransaction(id, Money(6_000), customCategory, family, "kept", 300L)
+        val kept = repo.transaction(id)!!
+        assertEquals(6_000L, kept.amountPaisa)
+        assertEquals("kept", kept.note)
+        assertEquals(customCategory, kept.categoryId)
+        assertEquals(family, kept.contactId)
+
+        val newCategory = taxonomy.createCategory(BookType.GHAR, CategoryKind.EXPENSE, "Fresh")
+        val archivedCategory = taxonomy.createCategory(BookType.GHAR, CategoryKind.EXPENSE, "Old")
+        taxonomy.archiveCategory(archivedCategory)
+        val archivedFamily = taxonomy.createFamilyMember("Dada")
+        taxonomy.archiveContact(archivedFamily)
+        expectFailure(IllegalStateException::class) {
+            repo.updateOrdinaryTransaction(id, Money(6_000), archivedCategory, family, "kept", 300L)
+        }
+        expectFailure(IllegalStateException::class) {
+            repo.updateOrdinaryTransaction(id, Money(6_000), newCategory, archivedFamily, "kept", 300L)
+        }
+        assertEquals(customCategory, repo.transaction(id)!!.categoryId)
+        assertEquals(family, repo.transaction(id)!!.contactId)
+
+        // Changing one reference is fine while the other archived reference stays unchanged.
+        repo.updateOrdinaryTransaction(id, Money(6_500), newCategory, family, "note changed", 400L)
+        assertEquals(newCategory, repo.transaction(id)!!.categoryId)
+        assertEquals(family, repo.transaction(id)!!.contactId)
+    }
+
     @Test fun `updateOrdinaryTransaction updates fields and preserves untouched columns`() = runTest {
+        TaxonomyRepository(db).ensureDefaults()
         val cash = repo.createAccount(BookType.GHAR, "Cash", AccountKind.CASH, Money(100_000))
         val id = repo.recordExpense(BookType.GHAR, cash, Money(5_000), note = "old", atMillis = 100L)
         repo.updateOrdinaryTransaction(
@@ -242,5 +362,14 @@ class LedgerRepositoryTest {
             fail("Expected InvalidAmountException")
         } catch (_: pk.khidmat.gharkarobar.domain.model.InvalidAmountException) {
         }
+    }
+}
+
+private suspend fun expectFailure(expected: kotlin.reflect.KClass<out Throwable>, block: suspend () -> Unit) {
+    try {
+        block()
+        fail("Expected ${expected.simpleName}")
+    } catch (error: Throwable) {
+        if (!expected.java.isInstance(error)) throw error
     }
 }

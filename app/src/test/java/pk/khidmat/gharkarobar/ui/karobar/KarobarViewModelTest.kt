@@ -37,6 +37,7 @@ class KarobarViewModelTest {
     private lateinit var db: AppDatabase
     private lateinit var ledger: LedgerRepository
     private lateinit var karobar: KarobarRepository
+    private lateinit var taxonomy: TaxonomyRepository
     private lateinit var vm: KarobarViewModel
     private lateinit var cashId: String
     private val fixedClock = Clock.fixed(Instant.parse("2026-12-28T10:00:00Z"), KARACHI)
@@ -45,8 +46,12 @@ class KarobarViewModelTest {
         db = DatabaseFactory.createInMemory(ApplicationProvider.getApplicationContext())
         ledger = LedgerRepository(db, clock = fixedClock)
         karobar = KarobarRepository(db, ledger, clock = fixedClock)
-        runBlocking { cashId = ledger.createAccount(BookType.KAROBAR, "Karobar Cash", AccountKind.CASH, Money(0)) }
-        vm = KarobarViewModel(ledger, karobar, TaxonomyRepository(db), fixedClock)
+        taxonomy = TaxonomyRepository(db)
+        runBlocking {
+            taxonomy.ensureDefaults()
+            cashId = ledger.createAccount(BookType.KAROBAR, "Karobar Cash", AccountKind.CASH, Money(0))
+        }
+        vm = KarobarViewModel(ledger, karobar, taxonomy, fixedClock)
     }
     @After fun tearDown() { db.close() }
 
@@ -214,9 +219,60 @@ class KarobarViewModelTest {
             assertTrue(vm.state.value.selectedCustomerLedger.isEmpty())
         }
 
+    @Test fun `form save tokens close on success and stay open with inline error on failure`() =
+        runTest(main.dispatcher) {
+            vm.start(); advanceUntilIdle()
+            assertEquals(0L, vm.state.value.formSaveToken)
+            assertEquals(0L, vm.state.value.formSaveErrorToken)
+
+            vm.recordCashSale(cashId, Money(0), note = "bad")
+            advanceUntilIdle()
+            assertEquals(0L, vm.state.value.formSaveToken)
+            assertEquals(1L, vm.state.value.formSaveErrorToken)
+            assertEquals(UiTextKey.INVALID_AMOUNT, vm.state.value.formSaveError)
+            assertEquals(UiTextKey.INVALID_AMOUNT, vm.state.value.error)
+            assertNull(vm.state.value.info)
+
+            // Snackbar consumption keeps the inline error visible.
+            vm.consumeMessage()
+            assertNull(vm.state.value.error)
+            assertEquals(UiTextKey.INVALID_AMOUNT, vm.state.value.formSaveError)
+
+            vm.recordCashSale(cashId, Money(2_000), note = "ok", atMillis = fixedClock.millis())
+            advanceUntilIdle()
+            assertEquals(1L, vm.state.value.formSaveToken)
+            assertEquals(1L, vm.state.value.formSaveErrorToken)
+            assertNull(vm.state.value.formSaveError)
+            assertEquals(UiTextKey.SAVED, vm.state.value.info)
+
+            vm.createCustomer("Ali", Money(0))
+            advanceUntilIdle()
+            assertEquals(2L, vm.state.value.formSaveToken)
+            vm.recordCreditSale("missing-customer", Money(100), note = "bad")
+            advanceUntilIdle()
+            assertEquals(2L, vm.state.value.formSaveToken)
+            assertEquals(2L, vm.state.value.formSaveErrorToken)
+            assertNotNull(vm.state.value.formSaveError)
+        }
+
+    @Test fun `missing category is rejected through the view model and stays on the form`() =
+        runTest(main.dispatcher) {
+            vm.start(); advanceUntilIdle()
+            val initialSuccess = vm.state.value.formSaveToken
+
+            vm.recordBusinessExpense(cashId, Money(1_000), categoryId = "missing", note = "Stock")
+            advanceUntilIdle()
+
+            assertEquals(UiTextKey.SOMETHING_WENT_WRONG, vm.state.value.error)
+            assertEquals(UiTextKey.SOMETHING_WENT_WRONG, vm.state.value.formSaveError)
+            assertEquals(initialSuccess, vm.state.value.formSaveToken)
+            assertEquals(1L, vm.state.value.formSaveErrorToken)
+            assertTrue(vm.state.value.transactions.isEmpty())
+            assertEquals(Money(0), ledger.accountBalances(BookType.KAROBAR).single().balance)
+        }
+
     @Test fun `refresh loads karobar expense categories and search filters newest first`() =
         runTest(main.dispatcher) {
-            TaxonomyRepository(db).ensureDefaults()
             vm.start(); advanceUntilIdle()
             assertTrue(vm.state.value.expenseCategories.any { it.id == "sys-karobar-stock" })
 

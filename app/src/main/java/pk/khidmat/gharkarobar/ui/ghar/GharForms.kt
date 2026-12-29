@@ -29,15 +29,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -80,6 +84,54 @@ internal fun formatMillisTime(millis: Long): String =
     Instant.ofEpochMilli(millis).atZone(GHAR_ZONE).format(TIME_FORMATTER)
 
 internal fun formatLocalDate(date: LocalDate): String = date.format(DATE_FORMATTER)
+
+internal class FormSaveController(
+    private val submittedState: MutableState<Boolean>,
+    val initialSuccessToken: Long,
+    val initialErrorToken: Long,
+) {
+    val submitted: Boolean get() = submittedState.value
+
+    fun submit(block: () -> Unit) {
+        if (submittedState.value) return
+        submittedState.value = true
+        block()
+    }
+
+    internal fun resetSubmission() {
+        submittedState.value = false
+    }
+}
+
+@Composable
+internal fun rememberFormSaveController(
+    successToken: Long,
+    errorToken: Long,
+    onSuccess: () -> Unit,
+): FormSaveController {
+    val submittedState = remember { mutableStateOf(false) }
+    val controller = remember(submittedState) {
+        FormSaveController(submittedState, successToken, errorToken)
+    }
+    val currentOnSuccess by rememberUpdatedState(onSuccess)
+    LaunchedEffect(successToken) {
+        if (controller.submitted && successToken != controller.initialSuccessToken) {
+            currentOnSuccess()
+        }
+    }
+    LaunchedEffect(errorToken) {
+        if (controller.submitted && errorToken != controller.initialErrorToken) {
+            controller.resetSubmission()
+        }
+    }
+    return controller
+}
+
+internal fun formSaveErrorFor(
+    errorToken: Long,
+    error: UiTextKey?,
+    controller: FormSaveController,
+): UiTextKey? = if (errorToken != controller.initialErrorToken) error else null
 
 internal fun combineDateAndKarachiTime(date: LocalDate, timeSourceMillis: Long): Long {
     val time = Instant.ofEpochMilli(timeSourceMillis).atZone(GHAR_ZONE).toLocalTime()
@@ -223,32 +275,48 @@ internal fun DateFieldButton(
 internal fun AmountDialog(
     title: String,
     busy: Boolean,
+    completionToken: Long,
+    errorToken: Long,
+    saveError: UiTextKey?,
     onConfirm: (Money) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
+    val save = rememberFormSaveController(completionToken, errorToken, onDismiss)
+    val visibleError = formSaveErrorFor(errorToken, saveError, save)
     var input by remember { mutableStateOf("") }
     val parsed = parsePositiveAmount(input)
     val showError = input.isNotEmpty() && parsed == null
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy && !save.submitted) onDismiss() },
         title = { Text(title) },
         text = {
-            AmountField(
-                value = input,
-                onValueChange = { input = it },
-                label = strings[UiTextKey.AMOUNT],
-                error = if (showError) strings[UiTextKey.INVALID_AMOUNT] else null,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AmountField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = strings[UiTextKey.AMOUNT],
+                    error = if (showError) strings[UiTextKey.INVALID_AMOUNT] else null,
+                )
+                if (visibleError != null) {
+                    Text(strings[visibleError], color = MaterialTheme.colorScheme.error)
+                }
+            }
         },
         confirmButton = {
             Button(
-                onClick = { parsed?.let(onConfirm) },
-                enabled = parsed != null && !busy,
+                onClick = {
+                    val amount = parsed ?: return@Button
+                    save.submit { onConfirm(amount) }
+                },
+                enabled = parsed != null && !busy && !save.submitted,
             ) { Text(strings[UiTextKey.SAVE]) }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(strings[UiTextKey.CANCEL]) }
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !busy && !save.submitted,
+            ) { Text(strings[UiTextKey.CANCEL]) }
         },
     )
 }
@@ -256,16 +324,21 @@ internal fun AmountDialog(
 @Composable
 internal fun EnvelopeFormDialog(
     busy: Boolean,
+    completionToken: Long,
+    errorToken: Long,
+    saveError: UiTextKey?,
     onSave: (String, Money?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
+    val save = rememberFormSaveController(completionToken, errorToken, onDismiss)
+    val visibleError = formSaveErrorFor(errorToken, saveError, save)
     var name by remember { mutableStateOf("") }
     var targetInput by remember { mutableStateOf("") }
     val targetParsed = if (targetInput.isBlank()) null else parsePositiveAmount(targetInput)
     val targetInvalid = targetInput.isNotBlank() && targetParsed == null
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy && !save.submitted) onDismiss() },
         title = { Text(strings[UiTextKey.NEW_ENVELOPE]) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -282,16 +355,22 @@ internal fun EnvelopeFormDialog(
                     label = "${strings[UiTextKey.WEEKLY_TARGET]} (${strings[UiTextKey.OPTIONAL]})",
                     error = if (targetInvalid) strings[UiTextKey.INVALID_AMOUNT] else null,
                 )
+                if (visibleError != null) {
+                    Text(strings[visibleError], color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name.trim(), targetParsed) },
-                enabled = name.isNotBlank() && !targetInvalid && !busy,
+                onClick = { save.submit { onSave(name.trim(), targetParsed) } },
+                enabled = name.isNotBlank() && !targetInvalid && !busy && !save.submitted,
             ) { Text(strings[UiTextKey.SAVE]) }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(strings[UiTextKey.CANCEL]) }
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !busy && !save.submitted,
+            ) { Text(strings[UiTextKey.CANCEL]) }
         },
     )
 }
@@ -318,7 +397,7 @@ internal fun BillPayConfirmDialog(
         }
     }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy && !submitted) onDismiss() },
         title = { Text(strings[UiTextKey.PAY_BILL_CONFIRM_TITLE]) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -340,6 +419,7 @@ internal fun BillPayConfirmDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    if (submitted) return@Button
                     submitted = true
                     accountId?.let(onConfirm)
                 },
@@ -360,6 +440,8 @@ internal fun BillPayConfirmDialog(
 private fun FormScaffold(
     title: String,
     onCancel: () -> Unit,
+    cancelEnabled: Boolean = true,
+    error: UiTextKey? = null,
     content: @Composable () -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -373,8 +455,15 @@ private fun FormScaffold(
         ) {
             Text(title, style = MaterialTheme.typography.headlineSmall)
             content()
+            if (error != null) {
+                Text(strings[error], color = MaterialTheme.colorScheme.error)
+            }
             Spacer(Modifier.height(4.dp))
-            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = onCancel,
+                enabled = cancelEnabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(strings[UiTextKey.CANCEL])
             }
         }
@@ -398,12 +487,31 @@ internal fun GharExpenseFormScreen(
     var receiptPhotoPath by remember { mutableStateOf<String?>(null) }
     var selectedDate by remember { mutableStateOf(todayInKarachi(nowMillis)) }
     var showDatePicker by remember { mutableStateOf(false) }
+    val savedPhotoRef = remember { mutableStateOf(false) }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken) {
+        savedPhotoRef.value = true
+        onDone()
+    }
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val takePhoto = rememberReceiptPhotoCapture { receiptPhotoPath = it }
     val parsed = parsePositiveAmount(amountInput)
     val canSave = parsed != null && accountId != null &&
-        (state.expenseCategories.isEmpty() || categoryId != null) && !state.busy
+        (state.expenseCategories.isEmpty() || categoryId != null) &&
+        !state.busy && !save.submitted
 
-    FormScaffold(title = strings[UiTextKey.KHARCHA], onCancel = onDone) {
+    DisposableEffect(receiptPhotoPath) {
+        val path = receiptPhotoPath
+        onDispose {
+            if (path != null && !savedPhotoRef.value) File(path).delete()
+        }
+    }
+
+    FormScaffold(
+        title = strings[UiTextKey.KHARCHA],
+        onCancel = onDone,
+        cancelEnabled = !state.busy && !save.submitted,
+        error = saveError,
+    ) {
         AmountField(
             value = amountInput,
             onValueChange = { amountInput = it },
@@ -455,17 +563,18 @@ internal fun GharExpenseFormScreen(
             onClick = {
                 val amount = parsed ?: return@PrimaryButton
                 val acc = accountId ?: return@PrimaryButton
-                onSave(
-                    acc,
-                    amount,
-                    categoryId,
-                    contactId,
-                    envelopeId,
-                    note.trim().ifEmpty { null },
-                    receiptPhotoPath,
-                    combineDateAndKarachiTime(selectedDate, nowMillis),
-                )
-                onDone()
+                save.submit {
+                    onSave(
+                        acc,
+                        amount,
+                        categoryId,
+                        contactId,
+                        envelopeId,
+                        note.trim().ifEmpty { null },
+                        receiptPhotoPath,
+                        combineDateAndKarachiTime(selectedDate, nowMillis),
+                    )
+                }
             },
             enabled = canSave,
         )
@@ -497,11 +606,19 @@ internal fun GharIncomeFormScreen(
     var note by remember { mutableStateOf("") }
     var selectedDate by remember { mutableStateOf(todayInKarachi(nowMillis)) }
     var showDatePicker by remember { mutableStateOf(false) }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken, onDone)
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val parsed = parsePositiveAmount(amountInput)
     val canSave = parsed != null && accountId != null &&
-        (state.incomeCategories.isEmpty() || categoryId != null) && !state.busy
+        (state.incomeCategories.isEmpty() || categoryId != null) &&
+        !state.busy && !save.submitted
 
-    FormScaffold(title = strings[UiTextKey.AAMDANI], onCancel = onDone) {
+    FormScaffold(
+        title = strings[UiTextKey.AAMDANI],
+        onCancel = onDone,
+        cancelEnabled = !state.busy && !save.submitted,
+        error = saveError,
+    ) {
         AmountField(
             value = amountInput,
             onValueChange = { amountInput = it },
@@ -539,15 +656,16 @@ internal fun GharIncomeFormScreen(
             onClick = {
                 val amount = parsed ?: return@PrimaryButton
                 val acc = accountId ?: return@PrimaryButton
-                onSave(
-                    acc,
-                    amount,
-                    categoryId,
-                    contactId,
-                    note.trim().ifEmpty { null },
-                    combineDateAndKarachiTime(selectedDate, nowMillis),
-                )
-                onDone()
+                save.submit {
+                    onSave(
+                        acc,
+                        amount,
+                        categoryId,
+                        contactId,
+                        note.trim().ifEmpty { null },
+                        combineDateAndKarachiTime(selectedDate, nowMillis),
+                    )
+                }
             },
             enabled = canSave,
         )
@@ -577,10 +695,17 @@ internal fun GharBillFormScreen(
     var selectedDate by remember { mutableStateOf(todayInKarachi(nowMillis)) }
     var recurrence by remember { mutableStateOf(BillRecurrence.ONE_TIME) }
     var showDatePicker by remember { mutableStateOf(false) }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken, onDone)
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val parsed = parsePositiveAmount(amountInput)
-    val canSave = name.isNotBlank() && parsed != null && !state.busy
+    val canSave = name.isNotBlank() && parsed != null && !state.busy && !save.submitted
 
-    FormScaffold(title = strings[UiTextKey.ADD_BILL], onCancel = onDone) {
+    FormScaffold(
+        title = strings[UiTextKey.ADD_BILL],
+        onCancel = onDone,
+        cancelEnabled = !state.busy && !save.submitted,
+        error = saveError,
+    ) {
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -608,8 +733,9 @@ internal fun GharBillFormScreen(
             text = strings[UiTextKey.SAVE],
             onClick = {
                 val amount = parsed ?: return@PrimaryButton
-                onSave(name.trim(), amount, selectedDate, recurrence)
-                onDone()
+                save.submit {
+                    onSave(name.trim(), amount, selectedDate, recurrence)
+                }
             },
             enabled = canSave,
         )
@@ -635,9 +761,16 @@ internal fun GharGoalFormScreen(
     val strings = LocalStrings.current
     var name by remember { mutableStateOf("") }
     var targetInput by remember { mutableStateOf("") }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken, onDone)
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val parsed = parsePositiveAmount(targetInput)
-    val canSave = name.isNotBlank() && parsed != null && !state.busy
-    FormScaffold(title = strings[UiTextKey.NEW_GOAL], onCancel = onDone) {
+    val canSave = name.isNotBlank() && parsed != null && !state.busy && !save.submitted
+    FormScaffold(
+        title = strings[UiTextKey.NEW_GOAL],
+        onCancel = onDone,
+        cancelEnabled = !state.busy && !save.submitted,
+        error = saveError,
+    ) {
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -655,8 +788,7 @@ internal fun GharGoalFormScreen(
             text = strings[UiTextKey.SAVE],
             onClick = {
                 val target = parsed ?: return@PrimaryButton
-                onSave(name.trim(), target)
-                onDone()
+                save.submit { onSave(name.trim(), target) }
             },
             enabled = canSave,
         )
@@ -683,10 +815,12 @@ internal fun ExpenseEditDialog(
         mutableStateOf(Instant.ofEpochMilli(txn.occurredAtEpochMillis).atZone(GHAR_ZONE).toLocalDate())
     }
     var showDatePicker by remember(txn.id) { mutableStateOf(false) }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken, onDismiss)
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val parsed = parsePositiveAmount(amountInput)
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!state.busy && !save.submitted) onDismiss() },
         title = { Text(strings[UiTextKey.EDIT_ENTRY]) },
         text = {
             Column(
@@ -725,6 +859,9 @@ internal fun ExpenseEditDialog(
                     Text(strings[UiTextKey.RECEIPT_PHOTO], style = MaterialTheme.typography.labelLarge)
                     ReceiptPhotoThumbnail(path = photo, contentDescription = strings[UiTextKey.RECEIPT_PHOTO])
                 }
+                if (saveError != null) {
+                    Text(strings[saveError], color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = {
@@ -732,26 +869,34 @@ internal fun ExpenseEditDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDelete, enabled = !state.busy) {
+                TextButton(
+                    onClick = { save.submit(onDelete) },
+                    enabled = !state.busy && !save.submitted,
+                ) {
                     Text(strings[UiTextKey.DELETE], color = MaterialTheme.colorScheme.error)
                 }
                 Button(
                     onClick = {
                         val amount = parsed ?: return@Button
-                        onSave(
-                            amount,
-                            categoryId,
-                            contactId,
-                            note.trim().ifEmpty { null },
-                            combineDateAndKarachiTime(selectedDate, txn.occurredAtEpochMillis),
-                        )
+                        save.submit {
+                            onSave(
+                                amount,
+                                categoryId,
+                                contactId,
+                                note.trim().ifEmpty { null },
+                                combineDateAndKarachiTime(selectedDate, txn.occurredAtEpochMillis),
+                            )
+                        }
                     },
-                    enabled = parsed != null && !state.busy,
+                    enabled = parsed != null && !state.busy && !save.submitted,
                 ) { Text(strings[UiTextKey.SAVE]) }
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text(strings[UiTextKey.CANCEL]) }
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !state.busy && !save.submitted,
+            ) { Text(strings[UiTextKey.CANCEL]) }
         },
     )
     if (showDatePicker) {
@@ -783,6 +928,8 @@ internal fun IncomeAllocationSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selected by remember { mutableStateOf<AllocationTarget?>(null) }
     var amountInput by remember { mutableStateOf("") }
+    val save = rememberFormSaveController(state.formSaveToken, state.formSaveErrorToken, onSuccess = {})
+    val saveError = formSaveErrorFor(state.formSaveErrorToken, state.formSaveError, save)
     val parsed = parsePositiveAmount(amountInput)
     val home = state.home
     val options = buildList {
@@ -863,18 +1010,17 @@ internal fun IncomeAllocationSheet(
                 label = strings[UiTextKey.AMOUNT],
                 error = if (amountInput.isNotEmpty() && parsed == null) strings[UiTextKey.INVALID_AMOUNT] else null,
             )
-            val error = state.error
-            if (error != null) {
-                Text(strings[error], color = MaterialTheme.colorScheme.error)
+            if (saveError != null) {
+                Text(strings[saveError], color = MaterialTheme.colorScheme.error)
             }
             PrimaryButton(
                 text = strings[UiTextKey.SAVE],
                 onClick = {
                     val target = selected ?: return@PrimaryButton
                     val amount = parsed ?: return@PrimaryButton
-                    onAllocate(target, amount)
+                    save.submit { onAllocate(target, amount) }
                 },
-                enabled = selected != null && parsed != null && !state.busy,
+                enabled = selected != null && parsed != null && !state.busy && !save.submitted,
             )
             SecondaryButton(text = strings[UiTextKey.DISMISS], onClick = onDismiss)
             Spacer(Modifier.height(16.dp))
