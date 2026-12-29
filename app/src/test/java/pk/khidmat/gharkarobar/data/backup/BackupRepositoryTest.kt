@@ -835,6 +835,7 @@ class BackupRepositoryTest {
             "blank-reserve-name" to payload(reserves = listOf(billReserve().copy(name = " "))),
             "reserve-wrong-book" to payload(reserves = listOf(billReserve().copy(book = "KAROBAR"))),
             "negative-reserve-balance" to payload(reserves = listOf(billReserve(balancePaisa = -1L))),
+            "negative-savings-balance" to payload(reserves = listOf(savingsReserve(balancePaisa = -1L))),
             "zero-bill-target" to payload(reserves = listOf(billReserve(targetPaisa = 0L))),
             "bill-missing-target" to payload(reserves = listOf(billReserve(targetPaisa = null))),
             "bill-missing-due-date" to payload(reserves = listOf(billReserve(dueDateEpochDay = null))),
@@ -937,6 +938,41 @@ class BackupRepositoryTest {
         assertTrue(targetDb.reserveMovementDao().getAll().any { it.kind == ReserveMovementKind.SPEND })
         assertEquals(AppLanguage.URDU, targetSettings.settings.first().language)
         assertEquals(UserMode.BOTH, targetSettings.settings.first().mode)
+    }
+
+    @Test fun `real archive with an overspent spending envelope restores`() = runTest {
+        val sourceRoot = tempFolder.newFolder("source-overspent")
+        val targetRoot = tempFolder.newFolder("target-overspent")
+        val sourceDb = newDb()
+        val targetDb = newDb()
+        val sourceSettings = settingsAt(sourceRoot)
+        val targetSettings = settingsAt(targetRoot)
+        sourceSettings.completeOnboarding(AppLanguage.ENGLISH, UserMode.GHAR)
+        targetSettings.completeOnboarding(AppLanguage.ENGLISH, UserMode.GHAR)
+        val clock = MutableClock(1_800_000_000_000L)
+        val ledger = LedgerRepository(sourceDb, clock)
+        val ghar = GharRepository(sourceDb, ledger, clock)
+        val gharCash = ledger.createAccount(BookType.GHAR, "Ghar Cash", AccountKind.CASH, Money(100_000))
+        val envelope = ghar.createEnvelope("Rashan", Money(5_000))
+        ghar.fundEnvelope(envelope, Money(2_000), atMillis = 10L)
+        ghar.recordExpense(
+            accountId = gharCash,
+            amount = Money(3_000),
+            envelopeId = envelope,
+            atMillis = 20L,
+        )
+        assertEquals(-1_000L, sourceDb.reserveDao().getAll().single().balancePaisa)
+
+        val sourceRepo = BackupRepository(sourceDb, sourceSettings, secretStore, sourceRoot, clock = clock)
+        val targetRepo = BackupRepository(targetDb, targetSettings, secretStore, targetRoot, clock = clock)
+        targetRepo.restoreArchive(sourceRepo.exportArchive())
+
+        val restored = targetDb.reserveDao().getAll().single()
+        assertEquals(ReserveKind.SPENDING_ENVELOPE, restored.kind)
+        assertEquals(-1_000L, restored.balancePaisa)
+        assertEquals(sourceDb.reserveDao().getAll().toSet(), targetDb.reserveDao().getAll().toSet())
+        assertEquals(sourceDb.transactionDao().getAll().toSet(), targetDb.transactionDao().getAll().toSet())
+        assertEquals(sourceDb.reserveMovementDao().getAll().toSet(), targetDb.reserveMovementDao().getAll().toSet())
     }
 
     private class TestSecretStore : SecretStore {

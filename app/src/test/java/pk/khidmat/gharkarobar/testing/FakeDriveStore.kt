@@ -29,6 +29,10 @@ class FakeDriveStore : DriveBackupStore {
     var failDelete: IOException? = null
     var failList: IOException? = null
 
+    /** When set, this many list calls succeed before [failList] (or an IOException) is thrown. */
+    var failListAfterCalls: Int? = null
+    private var listCallsSinceFailureArmed = 0
+
     /** Throws [failDelete] only after this many successful deletes while it is set. */
     var deleteFailureAfter: Int = 0
     private var deletesSinceFailureArmed = 0
@@ -60,6 +64,15 @@ class FakeDriveStore : DriveBackupStore {
     override suspend fun list(accessToken: String): List<DriveBackupFile> {
         totalCalls++
         listCalls++
+        val failAfter = failListAfterCalls
+        if (failAfter != null) {
+            if (listCallsSinceFailureArmed >= failAfter) {
+                listCallsSinceFailureArmed = 0
+                throw failList ?: IOException("list failed")
+            }
+            listCallsSinceFailureArmed++
+            return files.toList()
+        }
         failList?.let { throw it }
         return files.toList()
     }

@@ -8,12 +8,15 @@ import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import pk.khidmat.gharkarobar.data.backup.BackupAuthenticationException
 import pk.khidmat.gharkarobar.data.backup.BackupException
@@ -69,6 +72,16 @@ class BackupViewModel(
     private var session: DriveSession? = null
     private var started = false
 
+    /**
+     * True when backup was linked only to list Drive backups for restore on a
+     * fresh install without uploading. If the user leaves before a restore
+     * succeeds, the link is rolled back so backup cannot stay enabled without
+     * scheduled work.
+     */
+    @Volatile
+    private var pendingFreshRestoreLink = false
+    private val restoreLinkMutex = Mutex()
+
     fun start() {
         if (started) return
         started = true
@@ -100,8 +113,9 @@ class BackupViewModel(
     fun onAuthorized(session: DriveSession, action: BackupAuthAction) {
         if (!beginBusy()) return
         viewModelScope.launch {
+            var linkedSession: DriveSession? = null
+            var freshRestoreLink = false
             try {
-                var linkedSession: DriveSession? = null
                 val result = withContext(ioDispatcher) {
                     try {
                         val backups = when (action) {
@@ -131,6 +145,7 @@ class BackupViewModel(
                                     }
                                 } else {
                                     drive.link(session)
+                                    freshRestoreLink = true
                                 }
                                 drive.backups(session)
                             }
@@ -159,6 +174,9 @@ class BackupViewModel(
                 }
                 result.onSuccess { list ->
                     this@BackupViewModel.session = session
+                    if (action == BackupAuthAction.LIST_FOR_RESTORE && freshRestoreLink) {
+                        pendingFreshRestoreLink = true
+                    }
                     _state.update {
                         it.copy(
                             backups = list,
@@ -173,6 +191,10 @@ class BackupViewModel(
                         )
                     }
                 }.onFailure { error ->
+                    if (freshRestoreLink) {
+                        pendingFreshRestoreLink = false
+                        withContext(ioDispatcher) { rollbackFreshRestoreLink() }
+                    }
                     linkedSession?.let { this@BackupViewModel.session = it }
                     _state.update {
                         it.copy(
@@ -181,6 +203,14 @@ class BackupViewModel(
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                if (freshRestoreLink) {
+                    pendingFreshRestoreLink = false
+                    withContext(NonCancellable) {
+                        withContext(ioDispatcher) { rollbackFreshRestoreLink() }
+                    }
+                }
+                throw e
             } finally {
                 endBusy()
             }
@@ -193,10 +223,18 @@ class BackupViewModel(
             try {
                 val existing = session
                 if (existing != null) {
-                    val result = withContext(ioDispatcher) { backupAndReload(existing) }
+                    val result = withContext(ioDispatcher) {
+                        ensureScheduleIfEnabled()
+                        backupAndReload(existing)
+                    }
                     applyBackupResult(result)
                 } else {
-                    val email = withContext(ioDispatcher) { settings.settings.first().backupAccountEmail }
+                    val current = withContext(ioDispatcher) {
+                        val snapshot = settings.settings.first()
+                        ensureScheduleIfEnabled(snapshot)
+                        snapshot
+                    }
+                    val email = current.backupAccountEmail
                     if (email.isNullOrBlank()) {
                         _state.update { it.copy(error = UiTextKey.GOOGLE_SIGN_IN_NEEDED) }
                         return@launch
@@ -238,15 +276,20 @@ class BackupViewModel(
         viewModelScope.launch {
             try {
                 val result = withContext(ioDispatcher) {
-                    try {
-                        drive.restore(existing, fileId)
-                        val current = settings.settings.first()
-                        if (current.backupEnabled) scheduler.schedule()
-                        Result.success(Unit)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Result.failure(e)
+                    restoreLinkMutex.withLock {
+                        try {
+                            drive.restore(existing, fileId)
+                            // Restore commits the linked backup state before any leave cleanup
+                            // can run, so leaving later must not unlink a restored setup.
+                            pendingFreshRestoreLink = false
+                            val current = settings.settings.first()
+                            if (current.backupEnabled) scheduler.schedule()
+                            Result.success(Unit)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
                     }
                 }
                 result.onSuccess {
@@ -288,6 +331,7 @@ class BackupViewModel(
                     }
                 }
                 result.onSuccess {
+                    pendingFreshRestoreLink = false
                     session = null
                     _state.update {
                         it.copy(
@@ -348,6 +392,7 @@ class BackupViewModel(
                             }
                         } else {
                             drive.link(workingSession)
+                            scheduler.schedule()
                         }
                         drive.deleteAllBackups(workingSession)
                         Result.success(drive.backups(workingSession))
@@ -557,6 +602,71 @@ class BackupViewModel(
     /** Clears the restore-complete state before the Activity is recreated. */
     fun acknowledgeRestoreComplete() {
         _state.update { it.copy(dataReplaced = false, error = null, info = null) }
+    }
+
+    /**
+     * Called when the user leaves the backup screen (button, system back, or
+     * onboarding back). If backup was only linked to browse Drive backups for
+     * restore and no restore has succeeded, roll that link back off the UI
+     * thread so backup cannot remain enabled without scheduled work.
+     */
+    fun cleanupPendingRestoreLink() {
+        if (!pendingFreshRestoreLink) return
+        viewModelScope.launch {
+            val cleaned = withContext(ioDispatcher) {
+                restoreLinkMutex.withLock {
+                    if (!pendingFreshRestoreLink) return@withLock false
+                    pendingFreshRestoreLink = false
+                    rollbackFreshRestoreLink()
+                    true
+                }
+            }
+            if (cleaned) {
+                session = null
+                _state.update {
+                    it.copy(
+                        backups = emptyList(),
+                        backupsLoaded = false,
+                        error = null,
+                        needsGoogleAuth = null,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun rollbackFreshRestoreLink() {
+        try {
+            drive.unlink()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Best-effort cleanup; still cancel any scheduled work below.
+        }
+        try {
+            scheduler.cancel()
+        } catch (_: Exception) {
+            // Best-effort cleanup on leaving the screen.
+        }
+    }
+
+    private suspend fun ensureScheduleIfEnabled() {
+        try {
+            ensureScheduleIfEnabled(settings.settings.first())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Best-effort scheduling; the upload attempt should still run.
+        }
+    }
+
+    private fun ensureScheduleIfEnabled(current: AppSettings) {
+        if (!current.backupEnabled) return
+        try {
+            scheduler.schedule()
+        } catch (_: Exception) {
+            // Best-effort scheduling; the upload attempt should still run.
+        }
     }
 
     private suspend fun backupAndReload(session: DriveSession): Result<List<DriveBackupInfo>> = try {

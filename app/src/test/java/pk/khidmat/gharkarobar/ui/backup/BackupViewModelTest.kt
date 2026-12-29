@@ -393,6 +393,141 @@ class BackupViewModelTest {
         assertNull(vm.state.value.needsGoogleAuth)
     }
 
+    @Test fun `fresh restore list leave cleanup disables backup and cancels schedule without deleting remote files`() = runTest(main.dispatcher) {
+        val fileId = seedValidBackup(entryCount = 3)
+        vm.start(); advanceUntilIdle()
+        vm.onAuthorized(DriveSession("ali@example.com", "token"), BackupAuthAction.LIST_FOR_RESTORE)
+        advanceUntilIdle()
+
+        assertTrue(settings.settings.first().backupEnabled)
+        assertEquals("ali@example.com", settings.settings.first().backupAccountEmail)
+        assertEquals(0, store.uploadCount)
+        assertFalse(scheduler.scheduled)
+        assertEquals(fileId, vm.state.value.backups.single().fileId)
+
+        vm.cleanupPendingRestoreLink()
+        advanceUntilIdle()
+
+        assertFalse(settings.settings.first().backupEnabled)
+        assertNull(settings.settings.first().backupAccountEmail)
+        assertFalse(scheduler.scheduled)
+        assertEquals(1, scheduler.cancelCalls)
+        assertTrue(vm.state.value.backups.isEmpty())
+        assertFalse(vm.state.value.backupsLoaded)
+        assertEquals(0, store.deleteCalls)
+        assertEquals(1, store.files.size)
+        assertEquals(fileId, store.files.single().id)
+
+        // The in-memory session was cleared too.
+        vm.restoreBackup(fileId)
+        advanceUntilIdle()
+        assertEquals(BackupAuthAction.LIST_FOR_RESTORE, vm.state.value.needsGoogleAuth)
+    }
+
+    @Test fun `fresh restore list failure after linking rolls back the link`() = runTest(main.dispatcher) {
+        store.seed("${DriveBackupRepository.BACKUP_PREFIX}${clock.millis()}${DriveBackupRepository.BACKUP_SUFFIX}")
+        store.failListAfterCalls = 1
+        store.failList = IOException("down")
+        vm.start(); advanceUntilIdle()
+
+        vm.onAuthorized(DriveSession("ali@example.com", "token"), BackupAuthAction.LIST_FOR_RESTORE)
+        advanceUntilIdle()
+
+        assertEquals(UiTextKey.BACKUP_FAILED, vm.state.value.error)
+        assertFalse(settings.settings.first().backupEnabled)
+        assertNull(settings.settings.first().backupAccountEmail)
+        assertFalse(scheduler.scheduled)
+        assertEquals(1, scheduler.cancelCalls)
+        assertEquals(0, store.deleteCalls)
+        assertEquals(1, store.files.size)
+        assertFalse(vm.state.value.busy)
+        assertNull(vm.state.value.needsGoogleAuth)
+
+        vm.restoreBackup(store.files.single().id)
+        advanceUntilIdle()
+        assertEquals(BackupAuthAction.LIST_FOR_RESTORE, vm.state.value.needsGoogleAuth)
+    }
+
+    @Test fun `successful fresh restore keeps backup enabled after a later leave`() = runTest(main.dispatcher) {
+        val fileId = seedValidBackup(entryCount = 2)
+        vm.start(); advanceUntilIdle()
+        vm.onAuthorized(DriveSession("ali@example.com", "token"), BackupAuthAction.LIST_FOR_RESTORE)
+        advanceUntilIdle()
+
+        vm.restoreBackup(fileId)
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.dataReplaced)
+        assertTrue(settings.settings.first().backupEnabled)
+        assertTrue(scheduler.scheduled)
+        val cancelCallsBeforeLeave = scheduler.cancelCalls
+
+        vm.cleanupPendingRestoreLink()
+        advanceUntilIdle()
+
+        assertTrue(settings.settings.first().backupEnabled)
+        assertEquals("ali@example.com", settings.settings.first().backupAccountEmail)
+        assertTrue(scheduler.scheduled)
+        assertEquals(cancelCallsBeforeLeave, scheduler.cancelCalls)
+        assertEquals(0, store.deleteCalls)
+        assertEquals(1, store.files.size)
+    }
+
+    @Test fun `leave cleanup does nothing when backup was already enabled before listing`() = runTest(main.dispatcher) {
+        runBlocking { settings.enableBackup("ali@example.com") }
+        val fileId = seedValidBackup(entryCount = 7)
+        val started = startedVm(); advanceUntilIdle()
+        started.onAuthorized(DriveSession("ali@example.com", "token"), BackupAuthAction.LIST_FOR_RESTORE)
+        advanceUntilIdle()
+
+        started.cleanupPendingRestoreLink()
+        advanceUntilIdle()
+
+        assertTrue(settings.settings.first().backupEnabled)
+        assertEquals("ali@example.com", settings.settings.first().backupAccountEmail)
+        assertTrue(started.state.value.backupsLoaded)
+        assertEquals(fileId, started.state.value.backups.single().fileId)
+        assertEquals(0, scheduler.cancelCalls)
+        assertEquals(0, store.deleteCalls)
+    }
+
+    @Test fun `request backup now reschedules enabled in-memory session after upload failure`() = runTest(main.dispatcher) {
+        vm.start(); advanceUntilIdle()
+        vm.onAuthorized(DriveSession("ali@example.com", "token"), BackupAuthAction.ENABLE_AND_BACKUP)
+        advanceUntilIdle()
+        assertTrue(scheduler.scheduled)
+        scheduler.cancel()
+        assertFalse(scheduler.scheduled)
+        val scheduleCallsBefore = scheduler.scheduleCalls
+        store.failUpload = IOException("offline")
+
+        vm.requestBackupNow()
+        advanceUntilIdle()
+
+        assertEquals(UiTextKey.BACKUP_FAILED, vm.state.value.error)
+        assertTrue(scheduler.scheduled)
+        assertEquals(scheduleCallsBefore + 1, scheduler.scheduleCalls)
+        assertEquals(0, auth.silentCalls)
+        assertFalse(vm.state.value.busy)
+    }
+
+    @Test fun `request backup now reschedules enabled silent auth path after upload failure`() = runTest(main.dispatcher) {
+        runBlocking { settings.enableBackup("ali@example.com") }
+        auth.session = DriveSession("ali@example.com", "silent-token")
+        store.failUpload = IOException("offline")
+        val started = startedVm(); advanceUntilIdle()
+        assertFalse(scheduler.scheduled)
+
+        started.requestBackupNow()
+        advanceUntilIdle()
+
+        assertEquals(1, auth.silentCalls)
+        assertEquals(UiTextKey.BACKUP_FAILED, started.state.value.error)
+        assertTrue(scheduler.scheduled)
+        assertEquals(1, scheduler.scheduleCalls)
+        assertFalse(started.state.value.busy)
+    }
+
     @Test fun `restore backup download failure maps to backup failed and does not replace data`() = runTest(main.dispatcher) {
         vm.start(); advanceUntilIdle()
         vm.onAuthorized(DriveSession("ali@example.com", "token"), BackupAuthAction.ENABLE_AND_BACKUP)

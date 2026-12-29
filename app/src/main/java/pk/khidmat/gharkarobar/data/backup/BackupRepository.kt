@@ -399,7 +399,8 @@ class BackupRepository(
         ) invalid()
         if (reserves.any { it.id.isBlank() || it.name.isBlank() || it.book != BookType.GHAR }) invalid()
         for (reserve in reserves) {
-            if (reserve.balancePaisa < 0L) invalid()
+            // Spending envelopes may be overspent (recordExpense can drive them negative).
+            if (reserve.balancePaisa < 0L && reserve.kind != ReserveKind.SPENDING_ENVELOPE) invalid()
             if (reserve.targetPaisa != null && reserve.targetPaisa <= 0L) invalid()
             if (reserve.weeklyTargetPaisa != null && reserve.weeklyTargetPaisa <= 0L) invalid()
             when (reserve.kind) {

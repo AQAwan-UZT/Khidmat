@@ -1,6 +1,7 @@
 package pk.khidmat.gharkarobar.ui.backup
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -100,6 +101,12 @@ fun BackupScreen(
         }
     }
 
+    val handleBack: () -> Unit = {
+        viewModel.cleanupPendingRestoreLink()
+        onBack()
+    }
+    BackHandler(onBack = handleBack)
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -109,7 +116,7 @@ fun BackupScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onBack) {
+                TextButton(onClick = handleBack) {
                     Text(strings[UiTextKey.BACK])
                 }
                 Text(
