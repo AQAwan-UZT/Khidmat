@@ -3,10 +3,12 @@ package pk.khidmat.gharkarobar.ui.backup
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -419,6 +421,40 @@ class BackupViewModelTest {
         assertEquals(fileId, store.files.single().id)
 
         // The in-memory session was cleared too.
+        vm.restoreBackup(fileId)
+        advanceUntilIdle()
+        assertEquals(BackupAuthAction.LIST_FOR_RESTORE, vm.state.value.needsGoogleAuth)
+    }
+
+    @Test fun `leaving while fresh restore list is in flight rolls back link when list completes`() = runTest(main.dispatcher) {
+        val fileId = seedValidBackup(entryCount = 4)
+        val gate = CompletableDeferred<Unit>()
+        store.listGateCallNumber = 2
+        store.listGate = gate
+        vm.start(); advanceUntilIdle()
+
+        vm.onAuthorized(DriveSession("ali@example.com", "token"), BackupAuthAction.LIST_FOR_RESTORE)
+        runCurrent()
+        assertTrue(vm.state.value.busy)
+        assertTrue(settings.settings.first().backupEnabled)
+
+        vm.cleanupPendingRestoreLink()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(settings.settings.first().backupEnabled)
+        assertNull(settings.settings.first().backupAccountEmail)
+        assertFalse(scheduler.scheduled)
+        assertEquals(1, scheduler.cancelCalls)
+        assertEquals(0, store.uploadCount)
+        assertEquals(0, store.deleteCalls)
+        assertEquals(1, store.files.size)
+        assertEquals(fileId, store.files.single().id)
+        assertTrue(vm.state.value.backups.isEmpty())
+        assertFalse(vm.state.value.backupsLoaded)
+        assertFalse(vm.state.value.busy)
+        assertNull(vm.state.value.needsGoogleAuth)
+
         vm.restoreBackup(fileId)
         advanceUntilIdle()
         assertEquals(BackupAuthAction.LIST_FOR_RESTORE, vm.state.value.needsGoogleAuth)

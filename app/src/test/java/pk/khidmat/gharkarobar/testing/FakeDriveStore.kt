@@ -1,6 +1,7 @@
 package pk.khidmat.gharkarobar.testing
 
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import pk.khidmat.gharkarobar.data.drive.DriveBackupFile
 import pk.khidmat.gharkarobar.data.drive.DriveBackupRepository
 import pk.khidmat.gharkarobar.data.drive.DriveBackupStore
@@ -40,6 +41,10 @@ class FakeDriveStore : DriveBackupStore {
     /** Optional non-IOException failure for upload (e.g. DriveAuthRequiredException). */
     var uploadThrowable: Throwable? = null
 
+    /** When set, pauses [list] on this 1-based call number until completed. */
+    var listGate: CompletableDeferred<Unit>? = null
+    var listGateCallNumber: Int = 1
+
     fun seed(
         name: String,
         bytes: ByteArray = "seed".toByteArray(),
@@ -64,6 +69,8 @@ class FakeDriveStore : DriveBackupStore {
     override suspend fun list(accessToken: String): List<DriveBackupFile> {
         totalCalls++
         listCalls++
+        val gate = listGate
+        if (gate != null && listCalls == listGateCallNumber) gate.await()
         val failAfter = failListAfterCalls
         if (failAfter != null) {
             if (listCallsSinceFailureArmed >= failAfter) {

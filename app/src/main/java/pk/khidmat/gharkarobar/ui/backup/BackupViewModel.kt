@@ -80,6 +80,12 @@ class BackupViewModel(
      */
     @Volatile
     private var pendingFreshRestoreLink = false
+
+    @Volatile
+    private var restoreListInFlight = false
+
+    @Volatile
+    private var restoreListLeaveRequested = false
     private val restoreLinkMutex = Mutex()
 
     fun start() {
@@ -112,6 +118,10 @@ class BackupViewModel(
 
     fun onAuthorized(session: DriveSession, action: BackupAuthAction) {
         if (!beginBusy()) return
+        if (action == BackupAuthAction.LIST_FOR_RESTORE) {
+            restoreListInFlight = true
+            restoreListLeaveRequested = false
+        }
         viewModelScope.launch {
             var linkedSession: DriveSession? = null
             var freshRestoreLink = false
@@ -173,22 +183,41 @@ class BackupViewModel(
                     }
                 }
                 result.onSuccess { list ->
-                    this@BackupViewModel.session = session
-                    if (action == BackupAuthAction.LIST_FOR_RESTORE && freshRestoreLink) {
-                        pendingFreshRestoreLink = true
-                    }
-                    _state.update {
-                        it.copy(
-                            backups = list,
-                            backupsLoaded = true,
-                            error = null,
-                            info = if (action == BackupAuthAction.DELETE_BACKUPS) {
-                                UiTextKey.BACKUPS_DELETED
-                            } else {
-                                it.info
-                            },
-                            needsGoogleAuth = null,
-                        )
+                    if (
+                        action == BackupAuthAction.LIST_FOR_RESTORE &&
+                        freshRestoreLink &&
+                        restoreListLeaveRequested
+                    ) {
+                        withContext(ioDispatcher) {
+                            restoreLinkMutex.withLock { rollbackFreshRestoreLink() }
+                        }
+                        this@BackupViewModel.session = null
+                        _state.update {
+                            it.copy(
+                                backups = emptyList(),
+                                backupsLoaded = false,
+                                error = null,
+                                needsGoogleAuth = null,
+                            )
+                        }
+                    } else {
+                        this@BackupViewModel.session = session
+                        if (action == BackupAuthAction.LIST_FOR_RESTORE && freshRestoreLink) {
+                            pendingFreshRestoreLink = true
+                        }
+                        _state.update {
+                            it.copy(
+                                backups = list,
+                                backupsLoaded = true,
+                                error = null,
+                                info = if (action == BackupAuthAction.DELETE_BACKUPS) {
+                                    UiTextKey.BACKUPS_DELETED
+                                } else {
+                                    it.info
+                                },
+                                needsGoogleAuth = null,
+                            )
+                        }
                     }
                 }.onFailure { error ->
                     if (freshRestoreLink) {
@@ -212,6 +241,10 @@ class BackupViewModel(
                 }
                 throw e
             } finally {
+                if (action == BackupAuthAction.LIST_FOR_RESTORE) {
+                    restoreListInFlight = false
+                    restoreListLeaveRequested = false
+                }
                 endBusy()
             }
         }
@@ -611,6 +644,10 @@ class BackupViewModel(
      * thread so backup cannot remain enabled without scheduled work.
      */
     fun cleanupPendingRestoreLink() {
+        if (restoreListInFlight) {
+            restoreListLeaveRequested = true
+            return
+        }
         if (!pendingFreshRestoreLink) return
         viewModelScope.launch {
             val cleaned = withContext(ioDispatcher) {
